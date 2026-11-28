@@ -50,7 +50,8 @@
         "aiCount": 0,
         "firstSeat": 0,
         "difficulty": "normal",
-        "order": "first"
+        "order": "first",
+        "expansion": "base"
       }
     }
   },
