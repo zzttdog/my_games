@@ -37,6 +37,7 @@ window.WCData = (function () {
     iron: { id: 'iron', name: '铁', glyph: '铁', hex: '#566573' },
     food: { id: 'food', name: '食物', glyph: '食', hex: '#a8763e' },
     pearl: { id: 'pearl', name: '珍珠', glyph: '珠', hex: '#7d8fa6' },
+    chasen: { id: 'chasen', name: '茶筅', glyph: '筅', hex: '#63814f' },
   };
   const RES_MAX = 7;      // 资源 0–7 记录轨【书·基础 p05】
   const SEAL_MAX = 5;     // 家纹上限 5【书·基础 p12】
@@ -132,6 +133,10 @@ window.WCData = (function () {
     { id: 'rc8', name: '早苗之间', imgFile: 'cards/cut/room/room-r2c4.png', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'gain', what: 'food', n: 3 }], black: [{ op: 'gain', what: 'food', n: 3 }], white: [{ op: 'gain', what: 'food', n: 3 }] }, lightActions: [{ op: 'fan', kind: 'red', n: 2 }], lantern: [{ op: 'gain', what: 'food', n: 1 }], picks: [[{ op: 'special', note: '任意浅色效果' }], [{ op: 'time', n: 2 }], [{ op: 'gain', what: 'seals', n: 2 }]], used: [] },
     { id: 'rc9', name: '庭师之间', imgFile: 'cards/cut/room/room-r3c1.png', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'gain', what: 'food', n: 2 }, { op: 'gain', what: 'pearl', n: 1 }], black: [{ op: 'gain', what: 'food', n: 2 }, { op: 'gain', what: 'pearl', n: 1 }], white: [{ op: 'gain', what: 'food', n: 2 }, { op: 'gain', what: 'pearl', n: 1 }] }, lightActions: [{ op: 'time', n: 1 }], lantern: [{ op: 'gain', what: 'iron', n: 1 }], picks: [[{ op: 'lantern' }], [{ op: 'gain', what: 'food', n: 2 }], [{ op: 'fan', kind: 'red', n: 2 }]], used: [] },
     { id: 'rc10', name: '稻荷之间', imgFile: 'cards/cut/room/room-r3c2.png', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'gain', what: 'food', n: 4 }], black: [{ op: 'gain', what: 'food', n: 4 }], white: [{ op: 'gain', what: 'food', n: 4 }] }, lightActions: [{ op: 'fan', kind: 'red', n: 3 }], lantern: [{ op: 'gain', what: 'food', n: 1 }], picks: [[{ op: 'special', note: '水井效果' }], [{ op: 'gain', what: 'pearl', n: 2 }], [{ op: 'gain', what: 'coins', n: 3 }]], used: [] },
+    /* 茶道扩展·大名卡（第三层大名栏，三次晋升各占一个栏位；每局随机 1 张摆在天守阁） */
+    { id: 'rc11', name: '大名·茶道一', matchaOnly: true, imgFile: 'tea/cards/整理/daimyo-1.jpg', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'lily', n: 1 }], black: [{ op: 'lily', n: 1 }], white: [{ op: 'lily', n: 1 }] }, lightActions: [{ op: 'lily', n: 1 }], lantern: [], picks: [[{ op: 'lily', n: 1 }], [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }], [{ op: 'special', note: '水井效果' }]], used: [] },
+    { id: 'rc12', name: '大名·茶道二', matchaOnly: true, imgFile: 'tea/cards/整理/daimyo-2.jpg', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'lily', n: 1 }], black: [{ op: 'lily', n: 1 }], white: [{ op: 'lily', n: 1 }] }, lightActions: [{ op: 'lily', n: 1 }], lantern: [], picks: [[{ op: 'lily', n: 1 }], [{ op: 'gain', what: 'seals', n: 2 }], [{ op: 'gain', what: 'coins', n: 3 }]], used: [] },
+    { id: 'rc13', name: '大名·茶道三', matchaOnly: true, imgFile: 'tea/cards/整理/daimyo-3.jpg', backFile: 'cards/cut/_backs/back-room.png', darkActions: { coral: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }], black: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }], white: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }] }, lightActions: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }], lantern: [], picks: [[{ op: 'outskirtCurtain', curtain: 'yellow', n: 1, free: true }], [{ op: 'gainAny', n: 2 }], [{ op: 'fan', kind: 'red', n: 2 }]], used: [] },
   ];
 
   const ART_EFFECTS = [
@@ -181,6 +186,24 @@ window.WCData = (function () {
   });
   const ART_CARDS_A = buildArtDeck('oa', 'a', ART_FILES_A, 'outskirt-a');
   const ART_CARDS_B = buildArtDeck('ob', 'b', ART_FILES_B, 'outskirt-b');
+  /* 茶道扩展·城堡一楼 3 张（三段卡，上/中/下 → fx3[0/1/2]） */
+  ART_CARDS_A.push(
+    { id: 'oa16', name: '茶道城郊一楼01', layer: 'a', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-a-1.jpg', backFile: 'cards/cut/outskirt-a/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'chasen', n: 1 }], [{ op: 'time', n: 1 }], [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }]], dark: [false, false, true], back: [{ op: 'gain', what: 'coins', n: 1 }] },
+    { id: 'oa17', name: '茶道城郊一楼02', layer: 'a', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-a-2.jpg', backFile: 'cards/cut/outskirt-a/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'gain', what: 'coins', n: 1 }, { op: 'special', note: '水井效果' }], [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], [{ op: 'gain', what: 'chasen', n: 2 }]], dark: [false, true, false], back: [{ op: 'gain', what: 'coins', n: 1 }] },
+    { id: 'oa18', name: '茶道城郊一楼03', layer: 'a', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-a-3.jpg', backFile: 'cards/cut/outskirt-a/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], [{ op: 'gain', what: 'chasen', n: 1 }, { op: 'gainAny', n: 1 }], [{ op: 'lily', n: 1 }]], dark: [true, false, false], back: [{ op: 'gain', what: 'coins', n: 1 }] }
+  );
+  /* 茶道扩展·城堡二楼 3 张（两段卡，上/下 → fx3[0/1]，第三列留空） */
+  ART_CARDS_B.push(
+    { id: 'ob13', name: '茶道城郊二楼01', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-1.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'gain', what: 'chasen', n: 1 }, { op: 'lantern' }], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'samurai' }]] }], []], dark: [false, true, false], back: [{ op: 'fan', kind: 'red', n: 1 }] },
+    { id: 'ob14', name: '茶道城郊二楼02', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-2.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'retainer' }]] }], [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'chasen', n: 2 }], []], dark: [true, false, false], back: [{ op: 'fan', kind: 'red', n: 1 }] },
+    { id: 'ob15', name: '茶道城郊二楼03', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-3.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
+      fx3: [[{ op: 'fan', kind: 'red', n: 2 }, { op: 'gain', what: 'chasen', n: 2 }], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'gardener' }]] }], []], dark: [false, true, false], back: [{ op: 'fan', kind: 'red', n: 1 }] }
+  );
   const COURTYARD_CARDS = [
     { id: 'g1', name: '庭院a01', layer: 'a', food: 2, reward: [{ op: 'gain', what: 'seals', n: 2 }], end: 3, imgFile: 'cards/cut/castle-a/castle-a-01.jpg', backFile: 'cards/cut/_backs/back-castle-a.png', },
     { id: 'g2', name: '庭院a02', layer: 'a', food: 1, reward: [{ op: 'gain', what: 'coins', n: 3 }], end: 1, imgFile: 'cards/cut/castle-a/castle-a-02.jpg', backFile: 'cards/cut/_backs/back-castle-a.png', },
@@ -194,6 +217,13 @@ window.WCData = (function () {
     { id: 'g10', name: '庭院b04', layer: 'b', food: 3, reward: [{ op: 'gain', what: 'coins', n: -4 }, { op: 'special', note: '玩家面板奖励' }], end: 5, imgFile: 'cards/cut/castle-b/castle-b-04.jpg', backFile: 'cards/cut/_backs/back-castle-b.png', },
     { id: 'g11', name: '庭院b05', layer: 'b', food: 4, reward: [{ op: 'gain', what: 'coins', n: -3 }, { op: 'action', kind: 'samurai' }], end: 7, imgFile: 'cards/cut/castle-b/castle-b-05.jpg', backFile: 'cards/cut/_backs/back-castle-b.png', },
     { id: 'g12', name: '庭院b06', layer: 'b', food: 4, reward: [{ op: 'gain', what: 'coins', n: -3 }, { op: 'action', kind: 'retainer' }], end: 7, imgFile: 'cards/cut/castle-b/castle-b-06.jpg', backFile: 'cards/cut/_backs/back-castle-b.png', },
+    /* 茶道扩展·园丁卡：3 张植物园（a）+ 3 张石园（b） */
+    { id: 'g13', name: '茶道园丁a01', layer: 'a', matchaOnly: true, food: 3, reward: [{ op: 'lily', n: 1 }], end: 5, imgFile: 'tea/cards/整理/gardener-left-1.jpg', backFile: 'cards/cut/_backs/back-castle-a.png' },
+    { id: 'g14', name: '茶道园丁a02', layer: 'a', matchaOnly: true, food: 2, reward: [{ op: 'gain', what: 'chasen', n: 3 }], end: 3, imgFile: 'tea/cards/整理/gardener-left-2.jpg', backFile: 'cards/cut/_backs/back-castle-a.png' },
+    { id: 'g15', name: '茶道园丁a03', layer: 'a', matchaOnly: true, food: 1, reward: [{ op: 'time', n: 2 }], end: 1, imgFile: 'tea/cards/整理/gardener-left-3.jpg', backFile: 'cards/cut/_backs/back-castle-a.png' },
+    { id: 'g16', name: '茶道园丁b01', layer: 'b', matchaOnly: true, food: 4, reward: [{ op: 'gain', what: 'coins', n: -3 }, { op: 'castle', shade: 'dark', n: 1 }], end: 7, imgFile: 'tea/cards/整理/gardener-right-1.jpg', backFile: 'cards/cut/_backs/back-castle-b.png' },
+    { id: 'g17', name: '茶道园丁b02', layer: 'b', matchaOnly: true, food: 5, reward: [{ op: 'gain', what: 'coins', n: -4 }, { op: 'outskirtBoth', n: 1, free: true }], end: 9, imgFile: 'tea/cards/整理/gardener-right-2.jpg', backFile: 'cards/cut/_backs/back-castle-b.png' },
+    { id: 'g18', name: '茶道园丁b03', layer: 'b', matchaOnly: true, food: 4, reward: [{ op: 'gain', what: 'coins', n: -3 }, { op: 'geishaAction' }], end: 7, imgFile: 'tea/cards/整理/gardener-right-3.jpg', backFile: 'cards/cut/_backs/back-castle-b.png' },
     ];
 
   /* ── 训练场板块：13 块双面（黄=奖励面 / 蓝=行动面），每局抽 4 块
@@ -263,26 +293,36 @@ window.WCData = (function () {
     { id: 'sp2', name: '珠旗·二', res: {}, anyRes: 2, coins: 4, seals: 2, lantern: [{ op: 'gain', what: 'pearl', n: 1 }], imgFile: 'cards/cut/start-pearl/start-pearl-r1c2.jpg', backFile: 'cards/cut/start-pearl/back.jpg', fx: [{ op: 'gain', what: 'pearl', n: 1 }], fx3: [[{ op: 'gain', what: 'pearl', n: 1 }], [], []] },
     /* sp3 之前把 fx / fx3 误写进了 res 对象里（res 只放铁/食/珠），
        导致这张卡的卡背 +1珍珠 在灯笼区不结算 —— 已提到顶层。 */
-    { id: 'sp3', name: '珠旗·三', res: { iron: 2, pearl: 1 }, coins: 5, seals: 1, lantern: [{ op: 'gain', what: 'pearl', n: 1 }], imgFile: 'cards/cut/start-pearl/start-pearl-r2c1.jpg', backFile: 'cards/cut/start-pearl/back.jpg', fx: [{ op: 'gain', what: 'pearl', n: 1 }], fx3: [[{ op: 'gain', what: 'pearl', n: 1 }], [], []] }
+    { id: 'sp3', name: '珠旗·三', res: { iron: 2, pearl: 1 }, coins: 5, seals: 1, lantern: [{ op: 'gain', what: 'pearl', n: 1 }], imgFile: 'cards/cut/start-pearl/start-pearl-r2c1.jpg', backFile: 'cards/cut/start-pearl/back.jpg', fx: [{ op: 'gain', what: 'pearl', n: 1 }], fx3: [[{ op: 'gain', what: 'pearl', n: 1 }], [], []] },
+    /* 茶道扩展·3 张起始资源卡（橙底茶筅旗；卡背统一 +1 茶筅） */
+    { id: 'st1', name: '茶筅旗·一', matchaOnly: true, res: { food: 1, iron: 1 }, chasen: 1, coins: 2, seals: 2, imgFile: 'tea/cards/整理/starting-resource-1.jpg', backFile: 'tea/cards/backs/69-starting-resource-back.jpg', lantern: [{ op: 'gain', what: 'chasen', n: 1 }], fx: [{ op: 'gain', what: 'chasen', n: 1 }], fx3: [[{ op: 'gain', what: 'chasen', n: 1 }], [], []] },
+    { id: 'st2', name: '茶筅旗·二', matchaOnly: true, res: { food: 2 }, chasen: 2, coins: 3, seals: 1, imgFile: 'tea/cards/整理/starting-resource-2.jpg', backFile: 'tea/cards/backs/69-starting-resource-back.jpg', lantern: [{ op: 'gain', what: 'chasen', n: 1 }], fx: [{ op: 'gain', what: 'chasen', n: 1 }], fx3: [[{ op: 'gain', what: 'chasen', n: 1 }], [], []] },
+    { id: 'st3', name: '茶筅旗·三', matchaOnly: true, res: { food: 1, iron: 1, pearl: 1 }, coins: 4, seals: 1, imgFile: 'tea/cards/整理/starting-resource-3.jpg', backFile: 'tea/cards/backs/69-starting-resource-back.jpg', lantern: [{ op: 'gain', what: 'chasen', n: 1 }], fx: [{ op: 'gain', what: 'chasen', n: 1 }], fx3: [[{ op: 'gain', what: 'chasen', n: 1 }], [], []] }
   ];
 
-  /* ── 起始行动卡：3 张（城堡／桥／村社 三种图示），开局与资源卡成对供选，入领地卡槽。
+  /* ── starting-action：4 种各 2 张（家臣／庭师／武家／艺妓），共 8 张。
+     开局把 8 张混洗，抽出「人数 + 1」张，和「人数 + 1」张起始资源卡配成对。
      light 为被晋升翻出时的灯笼可见图标【近似：图标含义按版式推定】 */
-  /* ── 起始行动卡（act-castle / act-bridge / act-village）字段说明 ──
-     id       : 卡牌编号，与数据总表「编号」列一致
+  /* ── starting-action（act-castle / act-bridge / act-village / act-geisha）字段说明 ──
+     id       : 卡牌编号；第二种同图卡用 -2 后缀，保持唯一
      name     : 显示名
      imgFile  : 卡面图（assets/cards/cut/start-action/...）
      效果（数据总表 3 列，对应 fx3[0..2]）：
-       fx3[0]  效果 1 —— 家臣令 / 庭师令 / 武家令（{op:'action',kind:'retainer'|'gardener'|'samurai'}）
-       fx3[1]  效果 2 —— 三张卡统一是「+1影响力」（{op:'time',n:1}）＝ 卡背效果
+       fx3[0]  效果 1 —— 家臣令 / 庭师令 / 武家令 / 艺妓令
+       fx3[1]  效果 2 —— 统一是「+1影响力」（{op:'time',n:1}）＝ 卡背效果
        fx3[2]  效果 3 —— 表格里留空
      ★ 卡背 = +1影响力（backFx 字段）。这张卡开局在个人版图行动区（正面朝上），
        【不进】灯笼区；等它被城郊卡替换时，才会翻面进灯笼区并提供这 1 点影响力。
-     引擎开局读 pair.act 放进 p.domain.actionCard，作为个人面板卡槽的起始行动卡。 */
+     引擎开局读 pair.act 放进 p.domain.actionCard，作为个人面板卡槽的starting-action。 */
   const START_ACTION_CARDS = [
     { id: 'act-castle', isStartAction: true, name: '家臣令', color: 'coral', icon: 'castle', light: [{ op: 'gain', what: 'coins', n: 1 }], imgFile: 'cards/cut/start-action/action-castle.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'retainer' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'retainer' }], [{ op: 'time', n: 1 }], []] },
+    { id: 'act-castle2', isStartAction: true, name: '家臣令', color: 'coral', icon: 'castle', light: [{ op: 'gain', what: 'coins', n: 1 }], imgFile: 'cards/cut/start-action/action-castle.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'retainer' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'retainer' }], [{ op: 'time', n: 1 }], []] },
     { id: 'act-bridge', isStartAction: true, name: '庭师令', color: 'black', icon: 'bridge', light: [{ op: 'fan', kind: 'red', n: 1 }], imgFile: 'cards/cut/start-action/action-bridge.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'gardener' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'gardener' }], [{ op: 'time', n: 1 }], []] },
-    { id: 'act-village', isStartAction: true, name: '武家令', color: 'white', icon: 'village', light: [{ op: 'time', n: 1 }], imgFile: 'cards/cut/start-action/action-village.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'samurai' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'samurai' }], [{ op: 'time', n: 1 }], []] }
+    { id: 'act-bridge2', isStartAction: true, name: '庭师令', color: 'black', icon: 'bridge', light: [{ op: 'fan', kind: 'red', n: 1 }], imgFile: 'cards/cut/start-action/action-bridge.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'gardener' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'gardener' }], [{ op: 'time', n: 1 }], []] },
+    { id: 'act-village', isStartAction: true, name: '武家令', color: 'white', icon: 'village', light: [{ op: 'time', n: 1 }], imgFile: 'cards/cut/start-action/action-village.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'samurai' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'samurai' }], [{ op: 'time', n: 1 }], []] },
+    { id: 'act-village2', isStartAction: true, name: '武家令', color: 'white', icon: 'village', light: [{ op: 'time', n: 1 }], imgFile: 'cards/cut/start-action/action-village.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'action', kind: 'samurai' }, { op: 'time', n: 1 }], fx3: [[{ op: 'action', kind: 'samurai' }], [{ op: 'time', n: 1 }], []] },
+    { id: 'act-geisha', isStartAction: true, name: '艺妓令', color: 'green', icon: 'geisha', matchaOnly: true, light: [], imgFile: 'tea/cards/整理/starting-action.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'geishaAction' }], fx3: [[{ op: 'geishaAction' }], [{ op: 'time', n: 1 }], []] },
+    { id: 'act-geisha2', isStartAction: true, name: '艺妓令', color: 'green', icon: 'geisha', matchaOnly: true, light: [], imgFile: 'tea/cards/整理/starting-action.jpg', backFile: 'cards/cut/start-action/back-yellow-crane.jpg', backFx: [{ op: 'time', n: 1 }], fx: [{ op: 'geishaAction' }], fx3: [[{ op: 'geishaAction' }], [{ op: 'time', n: 1 }], []] }
   ];
 
   /* ── 大名卡：5 张，幕僚晋升第 3 层（大名层）时抽取结算。无图【近似：小奖励】 */
@@ -333,6 +373,43 @@ window.WCData = (function () {
         [{ op: 'gain', what: 'pearl', n: 4 }, { op: 'gain', what: 'seals', n: 1 }],
         [{ op: 'gain', what: 'pearl', n: 4 }, { op: 'gain', what: 'seals', n: 1 }, { op: 'lantern' }]
       ] }
+    },
+    /* 茶道扩展：新版个人领地板（4 条资源线，印刷奖励与基础板不同）。
+       前三条线仍按「已派人数 0–5」取格；绿线没有对应成员池，
+       按骰值取印刷格（1–6），骰值 3 另触发 3 茶筅特殊奖励。 */
+    matcha: {
+      coral: { lane: 'food', laneName: '食物', pool: 'clan', base: 6, rewards: [
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'vp', n: 1 }],
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'fan', kind: 'red', n: 1 }]
+      ] },
+      black: { lane: 'iron', laneName: '铁', pool: 'gardener', base: 6, rewards: [
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'fan', kind: 'red', n: 1 }],
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'time', n: 1 }]
+      ] },
+      white: { lane: 'pearl', laneName: '珍珠', pool: 'samurai', base: 6, rewards: [
+        [{ op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'time', n: 1 }],
+        [{ op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'gain', what: 'coins', n: 2 }]
+      ] },
+      green: { lane: 'chasen', laneName: '茶筅', pool: 'none', base: 6, rewards: [
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'gain', what: 'chasen', n: 1 }],
+        [{ op: 'gain', what: 'coins', n: 2 }],
+        [{ op: 'gain', what: 'iron', n: 1 }, { op: 'gain', what: 'food', n: 1 }, { op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'vp', n: 1 }]
+      ] }
     }
   };
 
@@ -360,14 +437,15 @@ window.WCData = (function () {
 
   /* ── 回合内自由兑换（领地横幅）──────────────────────────── */
   const EXCHANGES = [
-    { id: 'seal2res', name: '2 纹 → 1 资源', cost: { seals: 2 }, gainAny: { n: 1 } },   // pool 固定 3 种基础资源是否含筅
-    { id: 'seal2coin', name: '1 纹 → 1 钱', cost: { seals: 1 }, gain: { coins: 1 } }
+    { id: 'seal2res', name: '2 纹 → 1 资源', cost: { seals: 2 }, gainAny: { n: 1 } },   // pool 固定 3 种基础资源
+    { id: 'seal2coin', name: '1 纹 → 1 钱', cost: { seals: 1 }, gain: { coins: 1 } },
+    { id: 'seal2chasen', name: '2 纹 → 1 茶筅', cost: { seals: 2 }, gain: { chasen: 1 }, matchaOnly: true }
   ];
 
   /* ── 起始设置【近似：基础钱数版图未标注，自定 3 钱，其余靠起始卡】 */
   const SETUP = {
     coins: 0, seals: 0,
-    res: { iron: 0, food: 0, pearl: 0 },
+    res: { iron: 0, food: 0, pearl: 0, chasen: 0 },
     clanPool: 5, samuraiPool: 5, gardenerPool: 5,
     rounds: 3,                       // 3 轮
     draftPairsExtra: 1               // 抽出 (人数+1) 对起始卡
@@ -583,6 +661,226 @@ window.WCData = (function () {
     }
   };
 
+  /* ── 茶道扩展（基础接入）──────────────────────────────────────────
+     仅接入：扩展版图条、第四座绿桥、绿骰、新个人领地板、茶筅资源。
+     尚未接入：茶园/城郊/池畔/茶屋/艺妓/仪式板/训练场新板。
+     所有坐标都是在最终网页图上的百分比，方便后续微调。 */
+  const MATCHA = {
+    board: {
+      img: 'board-matcha-ext-web.jpg',
+      ratio: 2600 / 477,
+      bridges: {
+        /* 绿桥在扩展图条左段；x0/x1 是骰子落点 1/5 的横向范围，y 是桥面中心 */
+        /* 绿桥实际横跨扩展图 x≈3.9%–18.0%，桥面中心 y≈30.5%；
+           5 个骰位按桥面内缘均匀分布，而不是整条版图的左上角。 */
+        green: { x0: 4.8, x1: 16.8, y: 30.5 }
+      }
+    },
+    domain: {
+      img: 'domain-matcha-web.jpg',
+      /* 实际网页图 1800×1357。下列百分比全部按这张图的像素重新量过，
+         不再沿用旧 2478×1868 的近似坐标。 */
+      ratio: 1800 / 1357,
+      /* 四行骰位（骰子中心）；coral / black / white / green */
+      rows: { coral: 22.3, black: 36.6, white: 50.8, green: 64.4 },
+      dieX: 47.0,
+      /* 行动卡：红/黑/白三行右侧的竖长浅色卡槽，尺寸在 CSS .pmatcha 段。
+         绿骰右侧的个人仪式板在板外右侧，不放行动卡。 */
+      card: [91.25, 36.6],
+      hud: [64.0, 76.0],
+      /* 灯笼区：卡片竖向中心对齐资源 0 行；尺寸与基础个人版图一致 */
+      lantern: [55.4, 72.4],
+      /* 左侧四条波浪资源轨，x 为轨心；food/iron/pearl/chasen 从 0 到 7。
+         y 按 1800×1357 原图数字 0–7 的字形中心重新量，不再用等距估算。 */
+      resX: { food: 7.28, iron: 16.08, pearl: 24.89, chasen: 33.69 },
+      resY: [84.3, 78.0, 71.8, 65.5, 59.7, 53.6, 47.3, 41.3],
+      /* 右侧每行 5 个印刷蓝格（家臣/园丁/武士/艺妓各 5，共 20 位） */
+      workerX: [58.25, 63.33, 68.44, 73.53, 78.58],
+      workerY: { clan: 22.3, gardener: 36.3, samurai: 50.1, geisha: 64.2 },
+      /* 左上 3 上 + 2 下折线排列的 5 个家纹圆槽；按 x 从左到右依次填充 */
+      crests: [[6.7, 7.7], [14.7, 21.0], [21.7, 7.7], [28.9, 21.0], [36.1, 7.7]],
+      /* 家纹正下方两条绿色兑换提示条（2 纹→资源 / 1 纹→钱） */
+      exchangeHud: [0.72, 29.1, 38.7, 6.7],
+      moneyHud: [78.0, 3.5, 7.0]
+    },
+    /* 扩展条内部坐标（0–100，相对实际网页图 board-matcha-ext-web.jpg，2600×477）。
+       左段水池/绿桥；中段入口+茶屋；右段城郊、书法/花道牌堆、茶园。
+       2026-11-26 按原图像素重新量：绿桥 102–469px，池畔睡莲 365/200/520px，
+       入口亭 560px，茶屋三条房间带 x 1014–1454px、y 164/296/429px 起。 */
+    zones: {
+      greenBridge: { x0: 4.8, x1: 16.8, y: 30.5 },
+      teaFields: [ { x: 83.4, y: 22.7, value: 3 }, { x: 92.2, y: 22.7, value: 5 } ],
+      outskirts: [ { x: 59.5, y: 32.0, value: 5, row: 'upper' }, { x: 59.5, y: 62.4, value: 5, row: 'lower' } ],
+      pond: {
+        /* 三个睡莲圆垫的实际圆心（按 2600×477 原图连通域量：135/75/192px） */
+        lilies: [ { x: 5.2, y: 59.3 }, { x: 2.9, y: 76.1 }, { x: 7.4, y: 75.4 } ],
+        /* 池畔蓝面仪式板＝池心蓝色矩形中心 (326,332)px */
+        ceremony: [12.5, 69.6],
+        /* 见晴台在池右岩台，艺妓不站进水面 */
+        geisha: [17.4, 71.0]
+      },
+      teaGarden: {
+        /* 入口＝茶庭小亭中心；池/茶两条支路各两步 */
+        entrance: [23.1, 52.4],
+        house1: [27.0, 50.0], house2: [33.5, 50.0],
+        pond1: [20.0, 58.5], pond2: [18.7, 61.5]
+      },
+      teaHouse: {
+        /* 实际图里茶屋三间是三条横向金色房间带，x 1014–1454px；
+           从上到下：room 0＝园丁，room 1＝武士，room 2＝家臣。 */
+        rooms: [ { x: 45, y: 34 }, { x: 45, y: 63 }, { x: 45, y: 91 } ],
+        /* 黄面仪式板压在各房间带右侧的竖框内（x≈1365–1454px，中心 54.2%） */
+        ceremony: [ { x: 52, y: 34 }, { x: 52, y: 63 }, { x: 52, y: 91 } ]
+      },
+      /* 书法＝紫色书卷垫，花道＝绿色纹样垫，牌堆落在垫子中央 */
+      decks: { calligraphy: [65.4, 49.3], flower: [71.8, 49.3] }
+    },
+    /* 艺妓不占棋盘印刷格；5 枚放在个人板上方天空的空白带，按从左到右顺序离场。 */
+    supplyGeisha: [ [52.0, 9.5], [57.2, 9.5], [62.4, 9.5], [67.6, 9.5], [72.8, 9.5] ],
+    /* 艺妓在扩展版图上的 5 个位置，从左到右：池畔 → 入口 → 茶1 → 茶2 → 茶屋。
+       茶屋三人间按 room 索引纵向排开；池畔支路仅作移动步数，不再单独显示位置。 */
+    geishaSpot: {
+      pond: [17.4, 71.0],
+      entrance: [23.1, 52.4],
+      tea1: [27.0, 50.0],
+      tea2: [33.5, 50.0],
+      house: [ [46.3, 38.4], [46.3, 66.4], [46.3, 93.5] ]
+    },
+    /* 茶室 3 个房间对应的终局计分成员：0 园丁 / 1 武士 / 2 家臣 */
+    roomTypes: ['gardener', 'warrior', 'courtier'],
+    roomTypeName: { courtier: '家臣', warrior: '武士', gardener: '园丁' },
+    /* 睡莲奖励板（8 种），池中随机放 3 张，奖励面朝上。 */
+    lilyRewards: [
+      { id: 'lily-01', name: '家纹', fx: [{ op: 'gain', what: 'seals', n: 1 }] },
+      { id: 'lily-02', name: '灯笼奖励', fx: [{ op: 'lantern' }] },
+      { id: 'lily-03', name: '茶筅', fx: [{ op: 'gain', what: 'chasen', n: 1 }] },
+      { id: 'lily-04', name: '珍珠', fx: [{ op: 'gain', what: 'pearl', n: 1 }] },
+      { id: 'lily-05', name: '两钱', fx: [{ op: 'gain', what: 'coins', n: 2 }] },
+      { id: 'lily-06', name: '影响力', fx: [{ op: 'time', n: 1 }] },
+      { id: 'lily-07', name: '红扇', fx: [{ op: 'fan', kind: 'red', n: 1 }] },
+      { id: 'lily-08', name: '食物', fx: [{ op: 'gain', what: 'food', n: 1 }] }
+    ],
+    /* 武士板块 8 张：W01-W04 为蓝面行动，W05-W08 为黄面奖励；
+       按用户核对表的 8 张单独列，不按同号配对。 */
+    samuraiTiles: [
+      { id: 'wb-01', name: '武士板块 01', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-01-castle-scroll.jpg', blue: [{ op: 'castle', shade: 'dark', n: 1 }], yellow: [] },
+      { id: 'wb-02', name: '武士板块 02', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-02-curtain-x.jpg', blue: [{ op: 'outskirtCurtain', curtain: 'blue', n: 1, free: true }], yellow: [] },
+      { id: 'wb-03', name: '武士板块 03', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-03-teapot.jpg', blue: [{ op: 'geishaAction' }], yellow: [] },
+      { id: 'wb-04', name: '武士板块 04', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-04-folding-screen.jpg', blue: [{ op: 'outskirtBoth', free: true, n: 1 }], yellow: [] },
+      { id: 'wb-05', name: '武士板块 05', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-05-chasen-3.jpg', blue: [], yellow: [{ op: 'gain', what: 'chasen', n: 3 }] },
+      { id: 'wb-06', name: '武士板块 06', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-06-bamboo-blind.jpg', blue: [], yellow: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1 }] },
+      { id: 'wb-07', name: '武士板块 07', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-07-clan-coin.jpg', blue: [], yellow: [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'coins', n: 2 }] },
+      { id: 'wb-08', name: '武士板块 08', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-08-koi-pond.jpg', blue: [], yellow: [{ op: 'lily', n: 1 }] }
+    ],
+    /* 仪式板 20 张：黄面 10（茶屋 3 张）/ 蓝面 10（池畔 1 张 + 每位玩家 1 张 + 备用）。
+       黄/蓝是两组独立板块，不按同号配对；效果按用户最新核对表。 */
+    ceremonyYellow: [
+      { id: 'cy-01', name: '任选黄帘两次', fx: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 2 }] },
+      { id: 'cy-02', name: '两次睡莲奖励', fx: [{ op: 'lily', n: 2 }] },
+      { id: 'cy-03', name: '两次房间卡浅色', fx: [{ op: 'castle', shade: 'light', n: 2 }] },
+      { id: 'cy-04', name: '四红扇', fx: [{ op: 'fan', kind: 'red', n: 4 }] },
+      { id: 'cy-05', name: '两次水井奖励', fx: [{ op: 'well', n: 2 }] },
+      { id: 'cy-06', name: '两次园丁左侧奖励', fx: [{ op: 'gardenGain', n: 2 }] },
+      { id: 'cy-07', name: '灯笼加一家纹', fx: [{ op: 'lantern' }, { op: 'gain', what: 'seals', n: 1 }] },
+      { id: 'cy-08', name: '两次武士黄面', fx: [{ op: 'trainingYellow', n: 2 }] },
+      { id: 'cy-09', name: '四家纹', fx: [{ op: 'gain', what: 'seals', n: 4 }] },
+      { id: 'cy-10', name: '七钱', fx: [{ op: 'gain', what: 'coins', n: 7 }] }
+    ],
+    ceremonyBlue: [
+      { id: 'cb-01', name: '蓝帘免家纹', fx: [{ op: 'outskirtCurtain', curtain: 'blue', n: 1, free: true }] },
+      { id: 'cb-02', name: '两钱加武士行动', fx: [{ op: 'gain', what: 'coins', n: 2 }, { op: 'action', kind: 'samurai' }] },
+      { id: 'cb-03', name: '家臣免费晋升', fx: [{ op: 'promote', levels: 1, free: true }] },
+      { id: 'cb-04', name: '一钱加深色效果', fx: [{ op: 'gain', what: 'coins', n: 1 }, { op: 'castle', shade: 'dark', n: 1 }] },
+      { id: 'cb-05', name: '房间卡任选行动', fx: [{ op: 'castle', shade: 'any', n: 1 }] },
+      { id: 'cb-06', name: '艺妓免费移动', fx: [{ op: 'geishaStepFree', n: 1 }] },
+      { id: 'cb-07', name: '一红扇加园丁行动', fx: [{ op: 'fan', kind: 'red', n: 1 }, { op: 'action', kind: 'gardener' }] },
+      { id: 'cb-08', name: '任选资源加艺妓行动', fx: [{ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 }, { op: 'geishaAction' }] },
+      { id: 'cb-09', name: '一影响力加家臣行动', fx: [{ op: 'time', n: 1 }, { op: 'action', kind: 'retainer' }] },
+      { id: 'cb-10', name: '武士蓝面效果', fx: [{ op: 'trainingBlue' }] }
+    ],
+    /* 书法 / 花道卡：正面上下两条 curtain，背面是灯笼图标。
+       下面 yellow/blue 为两条帘效果，backFx 为进灯笼区后的单图标。 */
+    cardDefs: [
+      { id: 'cal-01', deck: 'calligraphy', name: '书法 01', diamond: true, imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-01.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-01.jpg',
+        yellow: [{ op: 'fan', kind: 'red', n: 2 }, { op: 'time', n: 1 }], blue: [{ op: 'action', kind: 'samurai' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'pearl', n: 1 }] },
+      { id: 'cal-02', deck: 'calligraphy', name: '书法 02', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-02.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-02.jpg',
+        yellow: [{ op: 'gainAny', n: 1 }, { op: 'gain', what: 'chasen', n: 2 }], blue: [{ op: 'action', kind: 'retainer' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'pearl', n: 1 }] },
+      { id: 'cal-03', deck: 'calligraphy', name: '书法 03', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-03.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-03.jpg',
+        yellow: [{ op: 'gain', what: 'iron', n: 2 }], blue: [{ op: 'action', kind: 'retainer' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'food', n: 1 }] },
+      { id: 'cal-04', deck: 'calligraphy', name: '书法 04', diamond: true, imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-04.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-04.jpg',
+        yellow: [{ op: 'gain', what: 'iron', n: 1 }, { op: 'gain', what: 'chasen', n: 1 }], blue: [{ op: 'action', kind: 'retainer' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'food', n: 1 }] },
+      { id: 'cal-05', deck: 'calligraphy', name: '书法 05', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-05.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-05.jpg',
+        yellow: [{ op: 'gain', what: 'pearl', n: 2 }], blue: [{ op: 'action', kind: 'samurai' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'time', n: 1 }] },
+      { id: 'cal-06', deck: 'calligraphy', name: '书法 06', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-06.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-06.jpg',
+        yellow: [{ op: 'well', n: 1 }], blue: [{ op: 'action', kind: 'retainer' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'chasen', n: 1 }] },
+      { id: 'cal-07', deck: 'calligraphy', name: '书法 07', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-07.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-07.jpg',
+        yellow: [{ op: 'lantern' }], blue: [{ op: 'action', kind: 'samurai' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'coins', n: 1 }] },
+      { id: 'cal-08', deck: 'calligraphy', name: '书法 08', imgFile: 'tea/cards/matcha/calligraphy/fronts/calligraphy-front-08.jpg', backFile: 'tea/cards/matcha/calligraphy/backs/calligraphy-back-08.jpg',
+        yellow: [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'chasen', n: 1 }], blue: [{ op: 'action', kind: 'samurai' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'iron', n: 1 }] },
+      { id: 'flo-01', deck: 'flower', name: '花道 01', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-01.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-01.jpg',
+        yellow: [{ op: 'lily', n: 3 }], blue: [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'chasen', n: 1 }] },
+      { id: 'flo-02', deck: 'flower', name: '花道 02', diamond: true, imgFile: 'tea/cards/matcha/flower/fronts/flower-front-02.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-02.jpg',
+        yellow: [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gainAny', n: 1 }], blue: [{ op: 'action', kind: 'gardener' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'chasen', n: 1 }] },
+      { id: 'flo-03', deck: 'flower', name: '花道 03', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-03.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-03.jpg',
+        yellow: [{ op: 'gain', what: 'food', n: 2 }], blue: [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'iron', n: 1 }] },
+      { id: 'flo-04', deck: 'flower', name: '花道 04', diamond: true, imgFile: 'tea/cards/matcha/flower/fronts/flower-front-04.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-04.jpg',
+        yellow: [{ op: 'gain', what: 'food', n: 1 }, { op: 'gain', what: 'chasen', n: 1 }], blue: [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'iron', n: 1 }] },
+      { id: 'flo-05', deck: 'flower', name: '花道 05', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-05.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-05.jpg',
+        yellow: [{ op: 'gain', what: 'pearl', n: 1 }, { op: 'gain', what: 'chasen', n: 1 }], blue: [{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'time', n: 1 }] },
+      { id: 'flo-06', deck: 'flower', name: '花道 06', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-06.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-06.jpg',
+        yellow: [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'coins', n: 2 }], blue: [{ op: 'action', kind: 'gardener' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'coins', n: 1 }] },
+      { id: 'flo-07', deck: 'flower', name: '花道 07', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-07.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-07.jpg',
+        yellow: [{ op: 'time', n: 1 }, { op: 'gain', what: 'chasen', n: 2 }], blue: [{ op: 'action', kind: 'gardener' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'pearl', n: 1 }] },
+      { id: 'flo-08', deck: 'flower', name: '花道 08', imgFile: 'tea/cards/matcha/flower/fronts/flower-front-08.jpg', backFile: 'tea/cards/matcha/flower/backs/flower-back-08.jpg',
+        yellow: [{ op: 'gain', what: 'coins', n: 4 }], blue: [{ op: 'action', kind: 'gardener' }, { op: 'gain', what: 'seals', n: -1 }], backFx: [{ op: 'gain', what: 'food', n: 1 }] }
+    ],
+    /* 绿色 3 点特殊奖励（按规则：3 茶筅 + 2 钱 + 1 任选基础资源） */
+    greenSpecial: [
+      { op: 'gain', what: 'chasen', n: 3 },
+      { op: 'gain', what: 'coins', n: 2 },
+      { op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 }
+    ]
+  };
+  const BOARD_EXT_ART = {
+    img: MATCHA.board.img, ratio: MATCHA.board.ratio,
+    bridges: umap(MATCHA.board.bridges, (v) => ({ y: u(v.y), x0: u(v.x0), x1: u(v.x1) })),
+    zones: (() => {
+      const Z = MATCHA.zones;
+      const pos = (p) => Array.isArray(p) ? uv(p) : uv([p.x, p.y]);
+      return {
+        greenBridge: { x0: u(Z.greenBridge.x0), x1: u(Z.greenBridge.x1), y: u(Z.greenBridge.y) },
+        teaFields: Z.teaFields.map(pos),
+        outskirts: Z.outskirts.map(pos),
+        pond: {
+          lilies: Z.pond.lilies.map(pos), ceremony: uv(Z.pond.ceremony), geisha: uv(Z.pond.geisha)
+        },
+        teaGarden: umap(Z.teaGarden, pos),
+        teaHouse: {
+          rooms: Z.teaHouse.rooms.map(pos),
+          ceremony: Z.teaHouse.ceremony.map(pos)
+        },
+        decks: umap(Z.decks, pos)
+      };
+    })()
+  };
+  const DOMAIN_ART_MATCHA = {
+    img: MATCHA.domain.img, ratio: MATCHA.domain.ratio,
+    rows: umap(MATCHA.domain.rows, u),
+    dieX: u(MATCHA.domain.dieX),
+    card: uv(MATCHA.domain.card),
+    hud: uv(MATCHA.domain.hud),
+    lantern: uv(MATCHA.domain.lantern),
+    resX: umap(MATCHA.domain.resX, u),
+    resY: MATCHA.domain.resY.map(u),
+    workerX: MATCHA.domain.workerX.map(u),
+    workerY: umap(MATCHA.domain.workerY, u),
+    crests: MATCHA.domain.crests.map(uv),
+    supplyGeisha: (MATCHA.supplyGeisha || []).map(uv),
+    exchangeHud: MATCHA.domain.exchangeHud.map(u),
+    moneyHud: MATCHA.domain.moneyHud.map(u)
+  };
+  DOMAIN_ART.matcha = DOMAIN_ART_MATCHA;
+
   /* ── 通用卡牌定义 CARD_DEFS：静态数据，只描述“这张卡是什么”★
      与运行时实例（engine.createCardInstance 产出的 cardInstance）分离：
        CARD_DEFS → { id, name, frontEffect, backEffect, lanternText }
@@ -622,7 +920,12 @@ window.WCData = (function () {
     ART_CARDS, ART_CARDS_A, ART_CARDS_B, START_RESOURCE_CARDS, START_ACTION_CARDS, DAIMYO_CARDS,
     DECREE_CARDS,
     QUEUE_STRIPS, WELL, WALL_SLOTS, GATE, OUTSKIRTS_SLOTS,
-    EXCHANGES, SETUP, BOARD_LAYOUT, BOARD_ART, DOMAIN_ART,
+    EXCHANGES, SETUP, BOARD_LAYOUT, BOARD_ART, BOARD_EXT_ART, DOMAIN_ART, MATCHA,
     CARD_DEFS, getCardDef
   };
 })();
+
+
+
+
+
