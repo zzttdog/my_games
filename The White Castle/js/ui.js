@@ -11,7 +11,7 @@
   const assetSrc = (file) => (window.MGImg && MGImg.webp) ? MGImg.webp(file) : file;
   const fallbackAttr = (window.MGImg && MGImg.fallback) ? ' onerror="MGImg.fallback(this)"' : '';
 
-  const S = { g: null, opts: { players: 2, seat: 0, diff: 'normal' }, cards: [] };
+  const S = { g: null, opts: { players: 2, seat: 0, diff: 'normal', expansion: 'base', order: 'random' }, cards: [] };
 
   /* ── 美术工具 ─────────────────────────────────────────── */
   /* 卡图裁切：castle-a/b 的配对图只取一半；房间卡只取上半（下半是灰色剪影装饰） */
@@ -133,6 +133,8 @@
     const canPlace = isHumanTurn(g) && !g.pending && !!g.inHand;
     const canEnd = isHumanTurn(g) && g.awaitEnd && !g.pending;
     const B = D.BOARD_ART.base;
+    const isMatcha = g.config && g.config.expansion === 'matcha';
+    let ext = '';
 
     /* ══ 放置骰子时的「可放置高亮 + 黑色位置标签」══════════════════════
        你在版图上看到的那一圈虚线黄框 + 底下黑底黄边的小字，就是这里产出的。
@@ -168,7 +170,7 @@
       const hint = hot ? (cs.place[id].label || id) : '';
       return `<div class="bslot ${cls || ''}${hot ? ' hot' : ''}" style="left:${pct(xy[0])};top:${pct(xy[1])}"${hot ? ` data-place="${id}" data-hint="${esc(hint)}"` : ''}>${inner || ''}</div>`;
     };
-    const diceRow = (slot, cls) => (slot && slot.dice || []).map((d) => dieHtml(d, cls || 'sm')).join('');
+    const diceRow = (slot, cls) => (slot && slot.dice || []).map((d) => dieHtml(d, cls === undefined ? 'sm' : cls)).join('');
 
     /* —— 桥上的骰子：只能从落点 1（左/灯笼）或落点 5（右）取 ——
        5 个固定落点 1..5（左→右），每颗骰记 d.pos。取走落点 1 后，除 5 外最靠近 1 的
@@ -201,13 +203,67 @@
           '<b>' + n + '</b></div>';
       }
     }
-    /* 桥上骰子 */
+    /* 桥上骰子（基础三桥；茶道局再加一条绿桥） */
     for (const bid of ['coral', 'black', 'white']) if (g.bridges[bid]) base += bridgeDice(bid, B.bridges[bid]);
+    if (isMatcha && g.bridges.green) {
+      const X = D.BOARD_EXT_ART;
+      ext += bridgeDice('green', X.bridges.green);
+    }
+    /* ── 茶道扩展：版图热区 / 仪式板 / 睡莲 / 牌堆 / 艺妓 ── */
+    if (isMatcha && g.matcha) {
+      const X = D.BOARD_EXT_ART.zones;
+      const M = g.matcha;
+      const gs = [];
+      for (const p of g.players) for (const x of (p.geishas || [])) gs.push({ p, x });
+      const gtoken = (o) => `<span class="gtoken" style="--pc:${o.p.color.hex}" title="${esc(o.p.name)}：${esc(gLabel(o.x))}"></span>`;
+      const gLabel = (x) => x.loc === 'domain' ? `领地第${x.i + 1}位` : x.loc === 'entrance' ? '入口'
+        : x.loc === 'path' ? (x.step === 1 ? '路壹' : '路贰')
+          : x.loc === 'pond' ? '池塘' : x.loc === 'house' ? `茶屋第${(x.room || 0) + 1}间` : '艺妓';
+      const at = (xy, inner, cls) => `<div class="mslot ${cls || ''}" style="left:${pct(xy[0])};top:${pct(xy[1])}">${inner}</div>`;
+      const ghere = (loc, side, step, room) => gs.filter((o) => o.x.loc === loc && (side == null || o.x.side === side) && (step == null || o.x.step === step) && (room == null || o.x.room === room)).map(gtoken).join('');
+      /* 茶园 / 城郊骰位：用发布版标准骰尺寸（.die 3.9cqw），不再套小骰 sm */
+      M.teaFields.forEach((s, i) => {
+        ext += hotSlot('teafield:' + i, X.teaFields[i], 'matcha-slot tea-field',
+          `<div class="dice-stack stacked">${diceRow(s, '')}</div>`);
+      });
+      M.outskirts.forEach((s, i) => {
+        ext += hotSlot('outskirt:' + i, X.outskirts[i], 'matcha-slot outskirt-slot',
+          `<div class="dice-stack stacked">${diceRow(s, '')}</div>`);
+      });
+      /* 睡莲：按实际抽到的奖励图渲染 */
+      M.lily.forEach((t, i) => {
+        const k = (D.MATCHA.lilyRewards.findIndex((z) => z.id === t.id) + 1) || 1;
+        const name = ['crest-1', 'lantern-1', 'chasen-1', 'shell-1', 'coin-2', 'bird-1', 'fan-1', 'rice-1'][k - 1];
+        const xy = X.pond.lilies[i] || X.pond.lilies[0];
+        ext += at(xy, `<img class="m-tile lily" src="assets/tea/tiles/water-lily/rewards/water-lily-reward-${String(k).padStart(2, '0')}-${name}.jpg" alt="" title="${esc(t.name)}"${fallbackAttr}>`, 'lily-slot');
+      });
+      ext += at(X.pond.ceremony, `<img class="m-tile ceremony blue" src="assets/tea/tiles/ceremony/blue/ceremony-blue-${String((parseInt(String(M.pondCeremony.id).split('-')[1], 10) || 1)).padStart(2, '0')}.jpg" alt="" title="池畔仪式板：${esc(M.pondCeremony.name)}"${fallbackAttr}>`, 'pond-ceremony');
+      /* 池塘在入口左侧；入口右侧依次是路壹、路贰、茶屋。 */
+      ext += at(X.pond.geisha, ghere('pond'), 'pond-geisha');
+      ext += at(X.teaGarden.entrance, ghere('entrance'), 'path-spot entrance');
+      ext += at(X.teaGarden.house1, ghere('path', 'house', 1), 'path-spot');
+      ext += at(X.teaGarden.house2, ghere('path', 'house', 2), 'path-spot');
+      /* 茶屋三间：房间带内只放艺妓，仪式板移到右侧竖框 */
+      M.teaHouse.rooms.forEach((r, i) => {
+        const xy = X.teaHouse.rooms[i], cy = X.teaHouse.ceremony[i];
+        ext += at(xy, ghere('house', 'house', 0, i), 'house-room');
+        const n = (parseInt(String(r.ceremony.id).split('-')[1], 10) || 1);
+        ext += at(cy, `<img class="m-tile ceremony yellow" src="assets/tea/tiles/ceremony/yellow/ceremony-yellow-${String(n).padStart(2, '0')}.jpg" alt="" title="茶屋仪式板：${esc(r.ceremony.name)}"${fallbackAttr}>`, 'house-ceremony');
+      });
+      /* 两个牌堆：显示顶牌 + 剩余张数 */
+      for (const [deck, xy] of Object.entries(X.decks)) {
+        const pile = M.decks[deck] || [];
+        const top = pile[pile.length - 1];
+        ext += at(xy, top
+          ? `<div class="mdeck" title="${esc(top.name)}：剩余${pile.length}张"><img src="assets/${assetSrc(top.imgFile)}" alt=""${fallbackAttr}><b>${pile.length}</b></div>`
+          : `<div class="mdeck empty"><b>0</b></div>`, 'deck-slot');
+      }
+    }
 
     for (const r of g.castle.rooms) {
       const geo = B.rooms[r.def.id]; if (!geo) continue;
       const c = r.card;
-      if (geo.die) base += hotSlot('room:' + r.def.id, geo.die, 'die-slot', `<div class="dice-stack">${diceRow(r)}</div>`);
+      if (geo.die) base += hotSlot('room:' + r.def.id, geo.die, 'die-slot', `<div class="dice-stack stacked">${diceRow(r)}</div>`);
       if (geo.marks && geo.mk) {
         geo.marks.forEach((mid, mi) => {
           const m = (D.MARKERS || []).find((x) => x.id === mid);
@@ -223,7 +279,7 @@
     }
 
     /* 墙外 / 水井 */
-    g.wall.forEach((s, i) => { base += hotSlot('wall:' + i, B.wall[i], 'die-slot', `<div class="dice-stack">${diceRow(s)}</div>`); });
+    g.wall.forEach((s, i) => { base += hotSlot('wall:' + i, B.wall[i], 'die-slot', `<div class="dice-stack stacked">${diceRow(s)}</div>`); });
     base += hotSlot('well', B.well, 'die-slot', `<div class="dice-stack">${diceRow(g.well)}</div>`);
 
     /* 庭院卡 6 格：卡图落在卡位；园丁棋子单独排在卡位正下方 */
@@ -300,18 +356,32 @@
       for (const k of Object.keys(MC.extras)) put(MC.extras[k], g.markers.extras[k], '格 ' + k);
     }
 
+    const extHtml = isMatcha
+      ? `<div class="bwrap matcha" style="aspect-ratio:${D.BOARD_EXT_ART.ratio}">
+           <img class="bimg" src="assets/${assetSrc(D.BOARD_EXT_ART.img)}" alt="茶道扩展版图"${fallbackAttr}>
+           <div class="blabel">茶道扩展版图</div>${ext}
+         </div>`
+      : '';
     $('#board').innerHTML =
       `<div class="bwrap" style="aspect-ratio:${B.ratio}">
          <img class="bimg" src="assets/${assetSrc(B.img)}" alt="基础版图"${fallbackAttr}>
          <div class="blabel">基础版图</div>${base}
-       </div>`;
+       </div>${extHtml}`;
   }
 
   /* ── 玩家面板＝个人领地图 ─────────────────────────────── */
   function renderPlayers(g) {
     const cur = g.phase === 'play' ? E.currentPlayer(g).id : -1;
-    const A = D.DOMAIN_ART.base;
-    const strips = D.QUEUE_STRIPS.base;
+    const isMatcha = g.config && g.config.expansion === 'matcha';
+    const A = isMatcha ? D.DOMAIN_ART.matcha : D.DOMAIN_ART.base;
+    const strips = isMatcha ? D.QUEUE_STRIPS.matcha : D.QUEUE_STRIPS.base;
+    /* 旧存档的房间顺序是按“廷臣/武士/园丁”生成的；继续旧局时也按
+       新版实物顺序重排为“园丁/武士/家臣”，不改变仪式板绑定。 */
+    if (isMatcha && g.matcha && g.matcha.teaHouse) {
+      g.matcha.teaHouse.rooms.forEach((r, i) => {
+        if (D.MATCHA.roomTypes[i]) r.type = D.MATCHA.roomTypes[i];
+      });
+    }
 
     const bars = [];
     /* 面板列数按人数排：2 人 = 1 行 2 列；3 人 = 1 行 3 列；4 人 = 2×2。
@@ -320,13 +390,14 @@
     $('#players').innerHTML = g.players.map((p) => {
       /* 队列骰子 */
       const qdice = Object.keys(A.rows).map((c) => {
-        const q = p.domain.queues[c]; if (!q) return '';
+        const q = p.domain.queues[c]; if (!q || !strips[c]) return '';
         const st = strips[c];
-        const qmax = { clan: D.SETUP.clanPool, gardener: D.SETUP.gardenerPool, samurai: D.SETUP.samuraiPool }[st.pool] || 5;
-        const used = Math.max(0, Math.min(5, qmax - (p.pools[st.pool] || 0)));
+        const fixed = st.pool === 'none';
+        const qmax = fixed ? 0 : ({ clan: D.SETUP.clanPool, gardener: D.SETUP.gardenerPool, samurai: D.SETUP.samuraiPool }[st.pool] || 5);
+        const used = fixed ? 0 : Math.max(0, Math.min(5, qmax - (p.pools[st.pool] || 0)));
         const reward = (st.rewards || [])[used] || [];
         const die = q.dice.length ? dieHtml(q.dice[0], 'sm') : '<span class="pempty"></span>';
-        return `<div class="pdice" style="left:${pct(A.dieX)};top:${pct(A.rows[c])}" title="${esc(st.laneName)}队列：已派 ${used}/${qmax} → 本格 ${esc(E.describeEffects(reward) || '无')}">${die}</div>`;
+        return `<div class="pdice" style="left:${pct(A.dieX)};top:${pct(A.rows[c])}" title="${esc(st.laneName)}队列：${fixed ? '绿线固定奖励' : '已派 ' + used + '/' + qmax + ' → 本格 ' + esc(E.describeEffects(reward) || '无')}">${die}</div>`;
       }).join('');
 
       /* 行动卡
@@ -334,7 +405,7 @@
          CSS 里 .art-thumb.file.pact 用 cqw 定义，宽度 = 面板宽度的 15%，
          2 / 3 / 4 人局面板宽度不同，卡片会自动跟着缩放。 */
       const act = p.domain.actionCard;                    // 个人版图唯一的行动卡槽（被替换的卡已进灯笼区）
-      /* ★ 行动卡提示写【正面效果】：起始行动卡（家臣令/园丁令/武士令）的正面是人物的行动，
+      /* ★ 行动卡提示写【正面效果】：starting-action（家臣令/园丁令/武士令）的正面是人物的行动，
          不是 light（light 是它晋升时/进灯笼区用的另一面）。城郊卡则有 3 列按骰色取。 */
       const actCols = act && act.fx3
         ? act.fx3.map((fx, i) => ['效果1', '效果2', '效果3'][i] + '：' + (E.describeEffects(fx) || '—')).join('\n')
@@ -352,27 +423,50 @@
       }).join('');
 
       /* ── 个人领地图上的可视化库存 ───────────────────────────────
-         ① 资源记录轨：三条 0–7 折线轨，用一枚资源色方块标当前数量；
+         ① 资源记录轨：四条 0–7 折线轨，用一枚资源色方块标当前数量；
          ② 待派成员：每行 5 个印刷格，用半透明玩家色圆点表示池里剩余数；
          ③ 家纹：顶部 5 个圆槽按 p.seals 放家纹图 W.png；
          ④ 右上 HUD：家纹图 W.png + 钱图 Q.jpg + 2 个家纹兑换按钮。 */
-      const resCubes = ['food', 'iron', 'pearl'].map((r) => {
+      const resCubes = Object.keys(A.resX).map((r) => {
         const n = Math.max(0, Math.min(7, Number(p.res && p.res[r]) || 0));
         const col = D.RESOURCES[r] || { hex: '#8b8172', name: r };
         return `<span class="presource" style="left:${pct(A.resX[r])};top:${pct(A.resY[n])};--rc:${p.color.hex}" title="${esc(col.name)} ${n}/7"></span>`;
       }).join('');
 
       const WORKER_ROWS = [['clan', '家臣'], ['gardener', '园丁'], ['samurai', '武士']];
-      const workerDots = WORKER_ROWS.map(([pool, label]) => {
+      const workerDots = (A.workerX && A.workerX.length) ? WORKER_ROWS.map(([pool, label]) => {
         const n = Math.max(0, Math.min(5, Number(p.pools && p.pools[pool]) || 0));
         return A.workerX.map((x, i) => i >= 5 - n
           ? `<span class="pworker-dot" style="left:${pct(x)};top:${pct(A.workerY[pool])};--pc:${p.color.hex}" title="${esc(label)}：池中剩余 ${n}/5"></span>`
           : '').join('');
-      }).join('');
+      }).join('') : '';
 
       const sealTokens = A.crests.map((xy, i) => i < (Number(p.seals) || 0)
         ? `<span class="pseal-token" style="left:${pct(xy[0])};top:${pct(xy[1])}"><img src="assets/W.png?v=20261125c" alt="家纹"></span>`
         : '').join('');
+      /* 茶道：5 位艺妓占绿骰行（第 4 行）右侧 5 个印刷蓝格。
+         与三条基础成员行一样，从右往左保留还在领地的艺妓；
+         左下角空出的位置就是下一位可入场的艺妓。 */
+      const domainGeishas = isMatcha
+        ? p.geishas.filter((x) => x.loc === 'domain').sort((a, b) => a.i - b.i)
+        : [];
+      const geishaTokens = (isMatcha && A.workerX && A.workerY && A.workerY.geisha != null)
+        ? domainGeishas.map((x, k) => {
+            const i = Math.max(0, 5 - domainGeishas.length + k);
+            const xi = A.workerX[i] != null ? A.workerX[i] : A.workerX[A.workerX.length - 1];
+            return `<span class="pworker-dot pgeisha-dot" style="left:${pct(xi)};top:${pct(A.workerY.geisha)};--pc:${p.color.hex}" title="领地艺妓，可在茶园行动中入场"></span>`;
+          }).join('')
+        : '';
+
+      /* 茶道：个人仪式板（蓝面）放在个人板右侧的板外区域，
+         不覆盖底图上绿骰右侧印刷的 10/家纹。 */
+      let ceremonyTile = '';
+      if (isMatcha && p.personalCeremony) {
+        const cerNo = parseInt(String(p.personalCeremony.id).replace(/^cb-/, ''), 10) || 1;
+        const cerImg = `tea/tiles/ceremony/blue/ceremony-blue-${String(cerNo).padStart(2, '0')}.jpg`;
+        const cerTip = `个人仪式板：${p.personalCeremony.name}｜${E.describeEffects(p.personalCeremony.fx || []) || '无效果'}`;
+        ceremonyTile = `<img class="pceremony-tile" src="assets/${assetSrc(cerImg)}" alt="" title="${esc(cerTip)}"${fallbackAttr}>`;
+      }
 
       const showExchange = !p.isAI;
       const canUseExchange = p.id === cur;
@@ -428,7 +522,7 @@
          第三排：家臣 / 武士 / 园丁
          第四排：灯笼区（张数 + 汇总图标）
          改顺序/内容就改这里的 <div class="prow">；样式在 css/style.css 的 .pbar / .prow。 */
-      const res = ['iron', 'food', 'pearl'].map((r) => `<i class="rchip" style="color:${D.RESOURCES[r].hex};border-color:${D.RESOURCES[r].hex}66;background:${D.RESOURCES[r].hex}1a">${D.RESOURCES[r].glyph}${p.res[r]}</i>`).join('');
+      const res = Object.keys(A.resX).map((r) => `<i class="rchip" style="color:${D.RESOURCES[r].hex};border-color:${D.RESOURCES[r].hex}66;background:${D.RESOURCES[r].hex}1a">${D.RESOURCES[r].glyph}${p.res[r]}</i>`).join('');
       /* 灯笼区记录：汇总图标走 E.lanternEffects（= 每张卡 lanternCardEffects 拼接），
          与左侧面板上卡背显示的是同一套判定，不会两边对不上。 */
       const lanEff = E.lanternEffects(p);
@@ -441,6 +535,15 @@
       /* 按【派遣次数】统计（一次派遣可能拿 2 块标志，但只算 1 个武士） */
       const samByCost = { 5: 0, 3: 0, 1: 0 };
       for (const c of (p.samuraiDispatch || [])) samByCost[c] = (samByCost[c] || 0) + 1;
+      /* 茶道：艺妓按当前位置统计；5 枚总数由引擎保证，位置变化时这里实时刷新。 */
+      const gei = { domain: 0, pond: 0, entrance: 0, path1: 0, path2: 0, house: 0 };
+      if (isMatcha) for (const x of (p.geishas || [])) {
+        if (x.loc === 'domain') gei.domain++;
+        else if (x.loc === 'pond') gei.pond++;
+        else if (x.loc === 'entrance') gei.entrance++;
+        else if (x.loc === 'path') { if (x.step === 1) gei.path1++; else if (x.step === 2) gei.path2++; }
+        else if (x.loc === 'house') gei.house++;
+      }
       const bar = `<div class="pbar">
         <div class="prow r1">
           <span class="pn" style="color:${p.color.hex}">${esc(p.name)}${p.isAI ? '（AI）' : ''}${p.id === cur ? ' ●' : ''}</span>
@@ -456,6 +559,7 @@
           <span class="troop">园丁 ${p.pools.gardener}池，红桥/${p.gardeners.filter(x=>x.row===0).length} 黑桥/${p.gardeners.filter(x=>x.row===1).length} 白桥/${p.gardeners.filter(x=>x.row===2).length}</span>
           <span class="troop">武士 ${p.pools.samurai}池，五铁/${samByCost[5]} 三铁/${samByCost[3]} 一铁/${samByCost[1]}</span>
         </div>
+        ${isMatcha ? `<div class="prow r3"><span class="troop geisha-stat">艺妓${gei.domain}池，池塘${gei.pond}/入口${gei.entrance}/路壹${gei.path1}/路贰${gei.path2}/茶屋${gei.house}</span></div>` : ''}
         <div class="prow r4">
         <span class="lan">灯笼区 ${p.lantern.length}：${esc(E.describeEffects(E.mergeEffects(E.lanternEffects(p))))}</span>
         </div>
@@ -470,11 +574,14 @@
       const lanternCards = mine.filter((c) => c.side === 'back').map(renderCard).join('');
 
       return `<div class="pcard ${p.id === cur ? 'active' : ''}" style="--pc:${p.color.hex}">
-        <div class="pwrap" style="aspect-ratio:${A.ratio}">
-          <img class="pimg" src="assets/${assetSrc(A.img)}" alt="个人领地"${fallbackAttr}>
-          ${resCubes}${workerDots}${sealTokens}${qdice}${cardHtml}${domSlots}
-          ${lanCards ? `<div class="plantern-strip" style="left:${pct(LANT[0])};top:${pct(LANT[1])};right:1.2%">${lanCards}</div>` : ''}
-          ${exchangeHud}${moneyHud}
+        <div class="pboard${isMatcha && ceremonyTile ? ' pmatcha-board' : ''}">
+          <div class="pwrap${isMatcha ? ' pmatcha' : ''}" style="aspect-ratio:${A.ratio}">
+            <img class="pimg" src="assets/${assetSrc(A.img)}" alt="个人领地"${fallbackAttr}>
+            ${resCubes}${workerDots}${sealTokens}${geishaTokens}${qdice}${cardHtml}${domSlots}
+            ${lanCards ? `<div class="plantern-strip" style="left:${pct(LANT[0])};top:${pct(LANT[1])};${isMatcha ? 'right:auto;width:max-content;' : 'right:1.2%'}">${lanCards}</div>` : ''}
+            ${exchangeHud}${moneyHud}
+          </div>
+          ${isMatcha && ceremonyTile ? `<div class="pceremony-side">${ceremonyTile}</div>` : ''}
         </div>
         <div class="gcards">${frontCards}</div>
         ${lanternCards ? `<div class="gcards glantern"><span class="glan-title">灯笼区</span>${lanternCards}</div>` : ''}
@@ -522,16 +629,18 @@
     const canUndo = allCmds.some((c) => c.type === 'undo');
     const canRewind = !!(E.canUndoTurn && E.canUndoTurn(g));
     /* 弹窗标题也按「条件 + 效果」写，不写地点名 */
-    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动' }[pd.kind] || '选择';
+    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动', geishaMenu: '艺妓行动：入场 / 前进 / 结束', geishaPick: '艺妓行动：选择前进效果', pondAction: '池畔：睡莲奖励 / 仪式板', cardPick: '茶道牌：选择书法或花道', outskirtAction: '茶屋工位：上排＝书法蓝/花道黄；下排＝书法黄/花道蓝，顺序自选，不拿牌' }[pd.kind] || '选择';
     /* 任选 N 资源会连着弹 N 次；把「还需几个」写进标题，避免看起来像同一张卡没反应。 */
-    const title = pd.kind === 'gainAny'
+    const title = pd.title || (pd.kind === 'gainAny'
       ? `${pd.draft ? '开局选卡：' : ''}选择资源${pd.n > 1 ? `（还需 ${pd.n} 个）` : '（还需 1 个）'}`
-      : baseTitle;
+      : baseTitle);
     const opts = cmds.map((c) => {
       let art = '';
       if (pd.kind === 'draft') {
         const pair = pd.pairs[c.pairIdx];
-        art = `<div style="display:flex;gap:8px;margin-bottom:8px">${imgThumb(pair.res.imgFile, 'big')}${pair.act.imgFile ? imgThumb(pair.act.imgFile, 'big') : `<div class="art-thumb big" style="display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);font-size:10px;color:var(--paper-dim)">${esc(pair.act.name)}</div>`}</div>`;
+        const cerNo = pair.cer ? (parseInt(String(pair.cer.id).replace(/^cb-/, ''), 10) || 1) : 0;
+        const cerArt = pair.cer ? `<div style="display:flex;flex-direction:column;gap:4px;align-items:center">${imgThumb(`tea/tiles/ceremony/blue/ceremony-blue-${String(cerNo).padStart(2, '0')}.jpg`, 'wide')}<span style="font-size:9px;color:var(--paper-dim)">仪式板</span></div>` : '';
+        art = `<div style="display:flex;gap:8px;margin-bottom:8px;align-items:flex-start">${imgThumb(pair.res.imgFile, 'big')}${pair.act.imgFile ? imgThumb(pair.act.imgFile, 'big') : `<div class="art-thumb big" style="display:flex;align-items:center;justify-content:center;border:1px dashed var(--line);font-size:10px;color:var(--paper-dim)">${esc(pair.act.name)}</div>`}${cerArt}</div>${pair.cer ? `<div style="font-size:10px;color:var(--paper-dim);margin:-2px 0 6px">仪式板：${esc(pair.cer.name)}｜${esc(E.describeEffects(pair.cer.fx || []))}</div>` : ''}`;
       }
       return `<button class="ghost" style="display:block;width:100%;text-align:left;margin:5px 0;padding:9px" data-opt="${c.type === 'draftPick' ? 'd' + c.pairIdx : c.optionId}">${art}${esc(c.label)}</button>`;
     }).join('');
@@ -730,6 +839,27 @@
   });
 
   /* ── 设置页 ───────────────────────────────────────────── */
+  function updateSetupNote() {
+    const note = document.getElementById('setupNote');
+    if (!note) return;
+    const turns = S.opts.expansion === 'matcha' ? 4 : 3;
+    const target = S.opts.expansion === 'matcha'
+      ? (S.opts.diff === 'hard' ? ' · 目标 120 分' : (S.opts.diff === 'normal' ? ' · 目标 80 分' : ''))
+      : '';
+    note.textContent = `3 轮 × 每玩家 ${turns} 回合 · ${S.opts.expansion === 'matcha' ? '茶道扩展' : '基础规则'}${target}`;
+  }
+  function syncSetupUI() {
+    const pick = (group, val) => {
+      const seg = document.querySelector('.seg[data-group="' + group + '"]');
+      if (!seg) return;
+      seg.querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.getAttribute('data-v') === String(val)));
+    };
+    pick('players', S.opts.players);
+    pick('expansion', S.opts.expansion);
+    pick('diff', S.opts.diff);
+    if (S.opts.order) pick('order', S.opts.order);
+    updateSetupNote();
+  }
   function initSetup() {
     document.querySelectorAll('.seg').forEach((seg) => {
       const group = seg.getAttribute('data-group');
@@ -741,11 +871,13 @@
         btn.classList.add('on');
         const v = btn.getAttribute('data-v');
         if (group === 'players') { S.opts.players = +v; renderSeatSeg(); }
-        if (group === 'diff') S.opts.diff = v;
-    if (group === 'order') S.opts.order = v;
+        if (group === 'diff') { S.opts.diff = v; updateSetupNote(); }
+        if (group === 'order') S.opts.order = v;
+        if (group === 'expansion') { S.opts.expansion = v; updateSetupNote(); }
       });
     });
     renderSeatSeg();
+    syncSetupUI();
     $('#btnStart').addEventListener('click', startGame);
   }
   function renderSeatSeg() {
@@ -768,7 +900,8 @@
   function startGame() {
     endShown = false; pendingShownFor = null;
     closeModal();
-    S.g = E.newGame({ playerCount: S.opts.players, humanSeat: S.opts.seat, difficulty: S.opts.diff, order: S.opts.order || 'first' });
+    S.g = E.newGame({ playerCount: S.opts.players, humanSeat: S.opts.seat, difficulty: S.opts.diff, order: S.opts.order || 'random',
+      expansion: S.opts.expansion || 'base' });
     $('#setup').classList.add('hidden');
     $('#game').classList.remove('hidden');
       render(); drive();
@@ -788,8 +921,10 @@
       if (o.players) S.opts.players = o.players;
       if (o.diff) S.opts.diff = o.diff;
       if (o.order) S.opts.order = o.order;
+      if (o.expansion === 'base' || o.expansion === 'matcha') S.opts.expansion = o.expansion;
       if (o.seat != null) S.opts.seat = Math.max(0, Math.min(S.opts.players - 1, o.seat));
       renderSeatSeg();
+      syncSetupUI();
     },
     setGame: (g) => { S.g = g; },
     showGame: () => {
