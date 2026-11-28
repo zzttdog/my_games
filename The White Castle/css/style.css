@@ -248,6 +248,9 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
   background: #0b0908;
 }
 .bwrap + .bwrap { margin-top: -1px; }
+/* 茶道扩展条与主版图同宽、贴下沿无缝拼接：去掉相接处的两条 1px 边框，避免出现横向接缝。 */
+.bwrap:has(+ .bwrap.matcha) { border-bottom: 0; border-radius: 4px 4px 0 0; }
+.bwrap.matcha { border-top: 0; border-radius: 0 0 4px 4px; margin-top: 0; }
 
 /* 底图必须和容器完全重合 */
 .bwrap .bimg {
@@ -281,10 +284,100 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 }
 
 
-/* ═══ 06 骰子 ══════════════════════════════════════════════════════════
-   ★ 想改骰子大小只改这三个变量：
-       --die     版图上的骰子
-       --die-sm  桥上的骰子
+/* ═══ 茶道扩展：新区域热区 / 艺妓 / 仪式板 / 牌堆 ═══ */
+.bwrap.matcha .mslot {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 4;
+}
+.bwrap.matcha .bslot.matcha-slot {
+  /* 茶园/城郊骰位在原图中是 118px 左右的方框，按 2600px 宽折算约 4.6cqw */
+  width: 4.6cqw; height: 4.6cqw;
+  border-radius: .5cqw;
+  background: rgba(255, 255, 255, .04);
+  outline: .12cqw dashed rgba(245, 211, 122, .45);
+  z-index: 6;
+}
+.bwrap.matcha .mzone-name {
+  /* 已移除扩展条上的中文位置标签；保留空规则避免旧快照注入时错位 */
+  display: none;
+}
+.bwrap.matcha .m-tile {
+  /* 睡莲图是“正面圆垫 + 背面鱼纹”双联图，只取左半边；按原图圆垫直径约 3.6cqw */
+  width: 3.6cqw; height: 3.6cqw; object-fit: cover; object-position: left center;
+  border-radius: 50%;
+  border: .12cqw solid rgba(246, 226, 178, .8); box-shadow: 0 .18cqw .4cqw rgba(0,0,0,.4);
+}
+.bwrap.matcha .m-tile.ceremony {
+  /* 仪式板原图 356×259（4:3 横版），不能再用 1:1 方框拉伸 */
+  width: 3.4cqw; height: 2.5cqw; object-fit: cover; object-position: center;
+  border-radius: .3cqw;
+}
+.bwrap.matcha .m-tile.ceremony.blue { border-color: #8ac6e6; }
+.bwrap.matcha .m-tile.ceremony.yellow { border-color: #f1cf74; }
+.bwrap.matcha .gtoken {
+  display: inline-block;
+  width: 1.15cqw; height: 1.15cqw; margin: 0 -.04cqw;
+  border-radius: 50%; border: .12cqw solid #f3e2bc;
+  background: var(--pc, #a97c2f);
+  opacity: .9;
+  box-shadow: 0 .12cqw .28cqw rgba(0,0,0,.45);
+  position: relative; z-index: 2;
+}
+.bwrap.matcha .mslot .gtoken:nth-child(2) { transform: translateX(.52cqw); }
+.bwrap.matcha .mslot .gtoken:nth-child(3) { transform: translateX(-.52cqw); }
+.bwrap.matcha .path-spot, .bwrap.matcha .pond-geisha {
+  width: 1.6cqw; height: 1.6cqw; border-radius: 50%;
+  background: radial-gradient(circle, rgba(255,244,210,.18), rgba(255,244,210,.01));
+  border: .08cqw dashed rgba(255, 231, 166, .45);
+}
+.bwrap.matcha .house-room {
+  /* 茶屋每条房间带原图约 440×38px，对应 16.9×1.5cqw；label 靠右，艺妓放左侧 */
+  width: 16.9cqw; height: 1.5cqw; flex-wrap: nowrap; justify-content: flex-start;
+  padding: 0 .18cqw;
+  background: rgba(255, 244, 214, .05); border-radius: .25cqw;
+}
+.bwrap.matcha .house-room .mzone-name {
+  position: static; left: auto; bottom: auto; transform: none;
+  order: 2; margin-left: auto; align-self: center;
+  font-size: .66cqw; line-height: 1; color: #ffe9b0; background: none;
+  padding: 0; border-radius: 0;
+}
+.bwrap.matcha .house-ceremony { z-index: 5; }
+.bwrap.matcha .deck-slot { z-index: 6; }
+.bwrap.matcha .mdeck {
+  /* 与主版图的标准卡同尺寸：7cqw × 10.5cqw */
+  position: relative; width: 7cqw; height: 10.5cqw;
+  border-radius: .28cqw; overflow: hidden;
+  border: .12cqw solid rgba(246, 226, 178, .8);
+  background: rgba(20,20,28,.6);
+  box-shadow: 0 .2cqw .5cqw rgba(0,0,0,.5);
+}
+.bwrap.matcha .mdeck img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.bwrap.matcha .mdeck b {
+  position: absolute; right: .18cqw; bottom: .18cqw;
+  min-width: .95cqw; padding: 0 .14cqw; border-radius: .16cqw;
+  background: rgba(15,20,26,.88); color: #ffe6a6; font-size: .7cqw; line-height: 1.2;
+}
+.bwrap.matcha .mdeck i {
+  position: absolute; left: .18cqw; top: .18cqw; font-style: normal;
+  font-size: .68cqw; color: #fff3d6; background: rgba(15,20,26,.8);
+  padding: 0 .14cqw; border-radius: .16cqw;
+}
+.pmatcha .pgeisha-token {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 3.4cqw; height: 3.4cqw; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center;
+  background: var(--pc, #cda75b); color: #23180b;
+  border: .18cqw solid #ffecc7; font-size: 1.55cqw; font-weight: 800;
+  box-shadow: 0 .2cqw .5cqw rgba(0,0,0,.38); z-index: 5;
+}
+/* ★ 想改骰子大小只改这三个变量：
+       --die     版图上的骰子（发布版标准骰 3.9cqw）
+       --die-sm  桥上的骰子（发布版小骰 2.6cqw）
        --die-big 弹窗里的骰子（目前只在预览用）
      颜色在下面 .die.c-xxx 四条里改。 */
 :root {
@@ -340,8 +433,13 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
   color: var(--gold);
 }
 
-/* 同格里叠多颗骰子（3–4 人局一个位置可放 2 颗） */
+/* 同格里叠多颗骰子（3–4 人局一个位置可放 2 颗）
+   默认横排：水井这类不限骰数的位置仍然横着排开，不会被堆成很高。
+   .stacked：房间 / 墙外 / 扩展骰位（最多 2 颗）改为向上叠放，后放的骰子压在前一颗上面。 */
 .dice-stack { display: flex; gap: .17cqw; align-items: center; justify-content: center; }
+.dice-stack.stacked { position: relative; display: block; width: var(--die); height: var(--die); }
+.dice-stack.stacked .die { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
+.dice-stack.stacked .die:nth-child(2) { bottom: calc(var(--die) * .55); z-index: 2; }
 
 
 /* ═══ 07 放骰高亮 + 黑色高亮块 ═══════════════════════════════════════
@@ -586,14 +684,14 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .pworker-dot {
   position: absolute;
   z-index: 2;
-  width: 2.35cqw;
-  height: 2.35cqw;
+  width: 2.3cqw;
+  height: 2.3cqw;
   transform: translate(-50%, -50%);
-  border: 1px solid rgba(255, 255, 255, .55);
+  border: .15cqw solid #f3e2bc;
   border-radius: 50%;
   background: var(--pc, #a97c2f);
-  opacity: .48;
-  box-shadow: 0 0 3px rgba(0, 0, 0, .38);
+  opacity: .9;
+  box-shadow: 0 .12cqw .28cqw rgba(0, 0, 0, .42);
   pointer-events: none;
 }
 
@@ -719,6 +817,42 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
   width: 17cqw;
   height: 24cqw;
   margin: 0 auto 2px;
+}
+
+/* 茶道新个人板：行动卡槽按 1800×1357 原图印刷卡槽（约 285×405px）放大到
+   15.8×22.5cqw；卡槽自身去掉额外边框/内边距，卡图正好落进印刷框。
+   家纹槽按印刷圆槽直径放大到 6.6cqw。 */
+.pboard { position: relative; }
+/* 茶道个人板：左侧 85% 是领地图，右侧 15% 是板外个人仪式板位 */
+.pmatcha-board .pwrap { width: 85%; }
+.pceremony-side {
+  position: absolute; right: 2%; top: 63%; width: 14.4%;
+  transform: translateY(-50%); z-index: 4; display: flex; justify-content: center;
+}
+.pmatcha .pcard-slot { padding: 0; border: 0; background: transparent; }
+/* 行动卡：与主版图标准卡同屏尺寸（17×24cqw），竖向中心切在黑骰行 */
+.pmatcha .art-thumb.file.pact { width: 17cqw; height: 24cqw; }
+/* 家纹：与实体版图印刷圆槽同直径（约占个人板宽 9%） */
+.pmatcha .pseal-token { width: 9.0cqw; height: 9.0cqw; }
+/* 板外个人仪式板：356×259 原图比例，不压住底图 10/家纹 */
+.pceremony-side .pceremony-tile {
+  position: static; transform: none; display: block;
+  width: 88%; height: auto; aspect-ratio: 356 / 259; object-fit: cover;
+  border-radius: 3px; box-shadow: 0 1px 4px rgba(0,0,0,.32);
+}
+/* 新个人板兑换区正好压在家纹下方的两条绿色印刷兑换条上：
+   按钮透明、只留金色边框，不再写文字，避免遮住印刷标记。 */
+.pmatcha .pseal-ex { position: relative; display: block; width: 100%; height: 100%; }
+.pmatcha .pex-btn { position: absolute; top: 0; height: 100%; min-height: 0; background: transparent; border-color: rgba(217, 179, 107, .82); border-radius: 4px; color: transparent; font-size: 0; line-height: 0; }
+.pmatcha .pex-btn[data-exchange="seal2res"] { left: 0; width: 57.0%; }
+.pmatcha .pex-btn[data-exchange="seal2coin"] { left: 59.5%; width: 40.5%; }
+.pmatcha .pex-btn[data-exchange="seal2res"]::before,
+.pmatcha .pex-btn[data-exchange="seal2coin"]::before { content: none; }
+.pmatcha .plantern-strip {
+  /* 与基础个人版图同尺寸：18 / 26 / 5.2 cqw */
+  --lan-w: 18cqw;
+  --lan-h: 26cqw;
+  --lan-step: 5.2cqw;
 }
 
 /* 个人领地的 3 个可点击骰位（当前玩家才亮） */
@@ -1178,3 +1312,6 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 /* 家臣/人物棋子行：层级要高，避免被城郊卡/牌堆挡住 */
 .bslot.piece-row.clan-row { z-index: 9; }
 .bslot.piece-row { z-index: 8; }
+
+/* 茶屋房间标签已改为房间带内右侧静态标签，旧 bottom 定位不再使用 */
+
