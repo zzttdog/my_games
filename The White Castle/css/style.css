@@ -826,7 +826,7 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 /* 茶道个人板：左侧 85% 是领地图，右侧 15% 是板外个人仪式板位 */
 .pmatcha-board .pwrap { width: 85%; }
 .pceremony-side {
-  position: absolute; right: 2%; top: 63%; width: 14.4%;
+  position: absolute; right: 2%; top: 64%; width: 14.4%;
   transform: translateY(-50%); z-index: 4; display: flex; justify-content: center;
 }
 .pmatcha .pcard-slot { padding: 0; border: 0; background: transparent; }
