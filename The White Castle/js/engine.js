@@ -482,6 +482,19 @@ window.WCEngine = (function () {
     return slot ? slot.card : null;
   }
 
+  /* 武士/训练板块当前朝上的效果：
+     茶道扩把蓝面行动放在 tile.blue、黄面奖励放在 tile.yellow；
+     基础训练牌历史上把蓝面效果也写在 tile.yellow（tile.blue 为空），
+     所以蓝面朝上时若 blue 为空，要回退到 yellow，不能当成「无奖励」。 */
+  function trainingFx(tc) {
+    const t = (tc && tc.tile) || tc || {};
+    if (tc && tc.side === 'blue' && Array.isArray(t.blue) && t.blue.length) return t.blue;
+    if (tc && tc.side === 'yellow' && Array.isArray(t.yellow) && t.yellow.length) return t.yellow;
+    if (Array.isArray(t.yellow)) return t.yellow;
+    if (Array.isArray(t.blue)) return t.blue;
+    return [];
+  }
+
   /* 武士行动：★ 选项只写「支付几铁 → 拿到什么」，不写训练场板块名（2026-10 按用户要求改）
      ★ 区域里有多块板块（如 C13 = 蓝+黄两块）时，效果执行的先后顺序由玩家选
        （2026-10-31 晚按用户要求加），标签末尾标「可自选顺序」。 */
@@ -491,8 +504,8 @@ window.WCEngine = (function () {
       if (!a.tiles.length) continue;
       const cost = a.def.costIron || 0;
       if (p.pools.samurai <= 0 || p.res.iron < cost) continue;
-      const fxAll = a.tiles.reduce((acc, tc) => acc.concat(tc.tile.yellow || []), []);
-      const multi = a.tiles.filter((tc) => (tc.tile.yellow || []).length).length > 1;
+      const fxAll = a.tiles.reduce((acc, tc) => acc.concat(trainingFx(tc)), []);
+      const multi = a.tiles.filter((tc) => trainingFx(tc).length).length > 1;
       opts.push({ id: a.def.id, area: a, cost, label: `支付 ${cost} 铁，${describeEffects(fxAll) || '无奖励'}${multi ? '（可自选顺序）' : ''}` });
     }
     if (!opts.length) { pushLog(g, `${p.name} 无可派遣的训练场区域`, 'warn'); return false; }
@@ -523,8 +536,8 @@ window.WCEngine = (function () {
     /* 板块留在训练场，只拿效果 */
     /* ★ 多块板块 → 弹「先执行哪块」的选择（orderPick 与放骰命中多格共用一套） */
     const seqs = a.tiles
-      .filter((tc) => (tc.tile.yellow || []).length)
-      .map((tc) => ({ n: tc.tile.name, eff: (tc.tile.yellow || []).slice(), pickLabel: `先执行：${describeEffects(tc.tile.yellow) || '无奖励'}` }));
+      .filter((tc) => trainingFx(tc).length)
+      .map((tc) => ({ n: tc.tile.name, eff: trainingFx(tc), pickLabel: `先执行：${describeEffects(trainingFx(tc)) || '无奖励'}` }));
     if (seqs.length > 1) {
       g.pending = {
         kind: 'orderPick', playerId: p.id, seqs, rest: rest || [], ctx: ctx || null,
@@ -630,7 +643,8 @@ window.WCEngine = (function () {
     const opts = [];
     for (const a of g.training.areas) for (const t of a.tiles) {
       if (t.side !== 'yellow') continue;
-      opts.push({ id: t.tile.id, label: `黄面：${describeEffects(t.tile.yellow) || '无奖励'}`, effects: t.tile.yellow });
+      const fx = trainingFx(t);
+      opts.push({ id: t.tile.id, label: `黄面：${describeEffects(fx) || '无奖励'}`, effects: fx });
     }
     if (!opts.length) return false;
     g.pending = { kind: 'trainYellow', playerId: p.id, n, options: opts };
@@ -640,7 +654,8 @@ window.WCEngine = (function () {
     const opts = [];
     for (const a of g.training.areas) for (const t of a.tiles) {
       if (t.side !== 'blue') continue;
-      opts.push({ id: t.tile.id, label: `蓝面：${describeEffects(t.tile.blue) || '无奖励'}`, effects: t.tile.blue });
+      const fx = trainingFx(t);
+      opts.push({ id: t.tile.id, label: `蓝面：${describeEffects(fx) || '无奖励'}`, effects: fx });
     }
     if (!opts.length) return false;
     g.pending = { kind: 'trainBlue', playerId: p.id, options: opts };
@@ -1250,13 +1265,18 @@ window.WCEngine = (function () {
   }
 
   function mainCap(g) { return g.config.playerCount <= 2 ? 1 : 2; }
-  /* 覆盖值＝栏位的【固定】base。差值只看「你这颗粒子点数 − 位置固定 base」，
-     不随栏位里已放的骰变化。
-     ★ 2026-11-01 修正：之前写成「返回栏内最后一颗骰的值」，导致同栏位放第二颗骰时
-        base 被上一颗骰覆盖、diff 变成「相对上一颗骰」而非「相对固定 base」——与规则不符。
-     规则：位置 base 是定好的（城堡房间=同色方块数字 / 墙外=5 / 水井=1 / 领地=6），
-     每颗骰都只和这个固定 base 比。天守阁(无方块)与水的 fixed 分支本来就是 base，不受影响。 */
-  function slotCovered(slot, base) { return base; }
+  /* 覆盖值：
+     2 人局——栏位固定 base（每格只放 1 颗，实际不会遇到第二颗）；
+     3/4 人局——同一格放第二颗时，以【第一颗骰的点数】为比较基准，
+       新骰比它大 → 拿差额的钱；新骰比它小 → 付差额的钱。
+     第一颗仍然和栏位印刷 base 比。天守阁/水井的 fixed 分支不受影响。 */
+  function slotCovered(slot, base, g) {
+    if (g && g.config && g.config.playerCount >= 3 &&
+        slot && Array.isArray(slot.dice) && slot.dice.length) {
+      return slot.dice[slot.dice.length - 1].value;
+    }
+    return base;
+  }
 
   /* 获得新卡：个人版图只有【一个】行动卡槽，新卡顶掉旧卡，旧卡以卡背形式进灯笼奖励区。
      例：a 替换 b → a 从主板图进行动区，b 从行动区进灯笼区。
@@ -1435,7 +1455,7 @@ window.WCEngine = (function () {
     const out = [];
     const cap = mainCap(g);
     const tryPush = (id, kind, label, base, slot, extra) => {
-      const covered = (extra && extra.fixed) ? base : slotCovered(slot, base);
+      const covered = (extra && extra.fixed) ? base : slotCovered(slot, base, g);
       const diff = die.value - covered;
       if (diff < 0 && p.coins < -diff) return;                       // 付不起差值
       out.push(Object.assign({ type: 'placeDie', slot: id, kind, label, diff }, extra || {}));
@@ -1514,7 +1534,7 @@ window.WCEngine = (function () {
       runEffects(g, p, effs, ctx);
     };
     const settle = (slot, base, label, fixed) => {
-      const covered = fixed ? base : slotCovered(slot, base);
+      const covered = fixed ? base : slotCovered(slot, base, g);
       const diff = die.value - covered;
       if (diff > 0) gain(g, p, 'coins', diff);
       else if (diff < 0) pay(g, p, 'coins', -diff);
@@ -1783,6 +1803,12 @@ window.WCEngine = (function () {
         break;
       }
       case 'trainBlue': runEffects(g, p, opt.effects.concat(rest), ctx); break;
+      /* 池塘：睡莲奖励 / 付 3 钱执行池畔仪式板 / 跳过。
+         以前只创建了 pondAction 弹窗，resolveChoose 里没有分支，
+         点选项后 pending 不会被消费，所以玩家看到「点了没反应」。 */
+      case 'pondAction':
+        runEffects(g, p, (opt.effects || []).concat(rest), ctx);
+        break;
       case 'gardenGain': {
         const used = pd.used.concat([opt.id]);
         if (pd.n - 1 > 0) {
