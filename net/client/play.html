@@ -356,8 +356,8 @@
 </div>
 
 <script src="vendor/peerjs.min.js?v=1.5.4"></script>
-<script src="mobile-shell.js?v=20261117a"></script>
-<script src="games.js?v=20261117a"></script>
+<script src="mobile-shell.js?v=20261126z3"></script>
+<script src="games.js?v=20261126z3"></script>
 <script>
 (function () {
   'use strict';
@@ -372,7 +372,7 @@
   var PEER = 'p' + Math.random().toString(36).slice(2, 10);
   /* 前端脚本缓存版本：改动 bridge.js / save.js / 游戏脚本后统一 bump。
      bridge.js、PeerJS 用版本化 URL + force-cache，避免每次进房间都重新下载。 */
-  var CACHE_V = '20261117a';
+  var CACHE_V = '20261128z13';
   var MG = (window.MG_GAMES && window.MG_GAMES.games) || {};
   var GKEYS = Object.keys(MG).sort(function (a, b) { return (MG[a].order || 0) - (MG[b].order || 0); });
   if (!GKEYS.length) GKEYS = ['harmonies', 'castle'];
@@ -560,7 +560,7 @@
       humans: 2, aiCount: 0,
       firstSeat: 0,
       side: 'A', mods: { pulse: true, spirit: false, cres: false, sanct: false },
-      difficulty: 'normal', order: 'first'
+      difficulty: 'normal', order: 'first', expansion: 'base'
     }, cfgDef);
     cfg.game = game; cfg.room = cfgRoom;
     cfg.mods = Object.assign({ pulse: true, spirit: false, cres: false, sanct: false }, cfgDef.mods || {});
@@ -572,6 +572,7 @@
       cfg.aiCount = Math.min(maxAi, Math.max(minAi, cfg.aiCount | 0));
       if (cfg.firstSeat !== 'random' && !(cfg.firstSeat >= 0 && cfg.firstSeat < total())) cfg.firstSeat = 0;
       if (['first', 'second', 'random'].indexOf(cfg.order) < 0) cfg.order = 'first';
+      if (cfg.expansion !== 'matcha') cfg.expansion = 'base';
     }
     clampCfg();
 
@@ -607,6 +608,8 @@
       h += '<div class="setrow"><label>先手座位 <em>对应原版「你先手 / AI 先手 / 随机」</em></label>' +
            segHtml('firstSeat', fs, cfg.firstSeat) + '</div>';
       if (game === 'castle') {
+        h += '<div class="setrow"><label>规则版本 <em>茶道扩展先是基础接入：扩展版图 / 新个人板 / 绿桥 / 绿骰</em></label>' +
+             segHtml('expansion', [{ v: 'base', label: '基础规则' }, { v: 'matcha', label: '茶道扩展' }], cfg.expansion) + '</div>';
         h += '<div class="setrow"><label>AI 难度 <em>仅在加了 AI 时生效</em></label>' +
              segHtml('difficulty', [{ v: 'easy', label: '简单' }, { v: 'normal', label: '普通' }, { v: 'hard', label: '困难' }], cfg.difficulty) + '</div>';
         h += '<div class="setrow"><label>房主先后手 <em>原版「先手 / 后手 / 随机」，决定座位 0 在轮转中的位置</em></label>' +
@@ -637,6 +640,7 @@
           else if (k === 'aiCount') cfg.aiCount = +v;
           else if (k === 'firstSeat') cfg.firstSeat = (v === 'random' ? 'random' : +v);
           else if (k === 'difficulty') cfg.difficulty = v;
+          else if (k === 'expansion') cfg.expansion = v;
           else if (k === 'order') {
             cfg.order = v;
             /* 原版先后手与「先手座位」是同一件事的两种表达，联动保持一致：
@@ -1226,3 +1230,12 @@
 </script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+

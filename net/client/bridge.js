@@ -585,6 +585,7 @@
       clickSeg('players', String(TOTAL));
       clickSeg('diff', CFG.difficulty || 'normal');
       clickSeg('order', CFG.order || 'first');
+      clickSeg('expansion', CFG.expansion === 'matcha' ? 'matcha' : 'base');
       clickSeg('seat', '0');
     }
 
@@ -608,7 +609,8 @@
       var args = Array.prototype.slice.call(arguments);
       args[0] = Object.assign({}, args[0] || {}, {
         playerCount: TOTAL, humanSeat: 0,
-        difficulty: CFG.difficulty || 'normal', order: CFG.order || 'first'
+        difficulty: CFG.difficulty || 'normal', order: CFG.order || 'first',
+        expansion: CFG.expansion === 'matcha' ? 'matcha' : 'base'
       });
       var g = origNew.apply(this, args);
       if (g && g.players) {
