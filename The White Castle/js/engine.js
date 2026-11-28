@@ -267,9 +267,11 @@ window.WCEngine = (function () {
       case 'geishaAction': return startGeishaAction(g, p, { rest: [] });
       case 'geishaStepFree': return startGeishaMove(g, p, { steps: e.n || 1, free: true, rest: [] });
       case 'lily': return gainLily(g, p, e.n || 3);
-      case 'well':
-        for (let i = 0; i < (e.n || 1); i++) wellGain(g, p, 1);
-        return false;
+      case 'well': {
+        const fx = [];
+        for (let i = 0; i < (e.n || 1); i++) fx.push(...wellBenefitFx(g, 1));
+        return !applyEffects(g, p, fx, ctx);
+      }
       case 'outskirtCurtain': return startMatchaCurtain(g, p, e, ctx);
       case 'outskirtBoth': return startCardPick(g, p, { both: true, free: !!e.free, take: false, rest: [], ctx });
       case 'outskirtAgain': return startOutskirtAction(g, p, e.cards, e.rest, ctx, e.pos || e.curtain);
@@ -288,7 +290,7 @@ window.WCEngine = (function () {
   /* ── 家族行动 ─────────────────────────────────────────── */
   function startAction(g, p, kind, ctx) {
     switch (kind) {
-      case 'well': wellGain(g, p, 1); return false;
+      case 'well': return wellGain(g, p, 1);
       case 'retainer': return startPromote(g, p, { levels: 0 }, ctx);   // levels:0 = 完整家臣行动
       case 'gardener': return startGardener(g, p, ctx);
       case 'samurai': return startSamurai(g, p, ctx);
@@ -660,13 +662,33 @@ window.WCEngine = (function () {
     return true;
   }
 
-  /* 水井收益：1 纹 + 2 板块收益（珍珠+铁）+ (点数−1) 钱 */
+  /* 水井的两块「板块收益」= 开局放在格 11/12 的两个标记；
+     只有标记缺失时才退回 D.WELL.tiles 的首玩默认珍珠/铁。
+     ★ 2026-11-29 修正：之前水井同时发「默认珍珠/铁」和「11/12 图标」，
+       等于发 4 个资源（用户日志：1铁/1纹/1铁/1珍珠/1纹），与规则不符。
+     规则（书 p07）：放骰到水井 = 1 家纹 + 那两个格子的板块收益；
+     例如 3 点黑骰 = 2 钱 + 1 家纹 + 珍珠母 + 任选 1 资源。 */
+  function wellIconFx(g) {
+    const icons = (g.well && g.well.icons && g.well.icons.length)
+      ? g.well.icons
+      : D.WELL.tiles;
+    return icons.map((t) => {
+      if (t === 'anyBase') return { op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 };
+      if (t === 'time') return { op: 'time', n: 1 };
+      if (t === 'redFan') return { op: 'fan', kind: 'red', n: 1 };
+      return { op: 'gain', what: t, n: 1 };
+    });
+  }
+  function wellBenefitFx(g, val) {
+    const fx = [{ op: 'gain', what: 'seals', n: D.WELL.seal }].concat(wellIconFx(g));
+    const c = Math.max(0, (val || 1) - 1);
+    if (c) fx.push({ op: 'gain', what: 'coins', n: c });
+    return fx;
+  }
+  /* 卡牌/仪式板上的「水井行动」也走同一个收益表。
+     返回 true = 已挂起选择（例如 11/12 图标是任选资源），false = 已结算完。 */
   function wellGain(g, p, val) {
-    gain(g, p, 'seals', D.WELL.seal);
-    gain(g, p, D.WELL.tiles[0], 1);
-    gain(g, p, D.WELL.tiles[1], 1);
-    const c = Math.max(0, val - 1);
-    if (c) gain(g, p, 'coins', c);
+    return !applyEffects(g, p, wellBenefitFx(g, val), { after: 'well', playerId: p.id });
   }
 
   /* ── 茶道：艺妓 / 茶园 / 城郊 / 茶屋 / 池畔 ─────────────── */
@@ -1262,19 +1284,12 @@ window.WCEngine = (function () {
        遇到 gainAny / timeMove 立即挂起并 return true；否则后续图标或外层效果
        会继续执行，把已经挂起的 gainAny 覆盖掉，玩家就看不到选资源弹窗。 */
     if (note.indexOf('水井') >= 0) {
-      gain(g, p, 'seals', 1);
-      const iconFx = [];
-      for (const t of (g.well.icons || [])) {
-        if (t === 'anyBase') iconFx.push({ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 });
-        else if (t === 'time') iconFx.push({ op: 'time', n: 1 });
-        else if (t === 'redFan') iconFx.push({ op: 'fan', kind: 'red', n: 1 });
-        else iconFx.push({ op: 'gain', what: t, n: 1 });
-      }
-      for (let i = 0; i < iconFx.length; i++) {
-        const r = applyOne(g, p, iconFx[i], ctx);
+      const fx = wellBenefitFx(g, 1);
+      for (let i = 0; i < fx.length; i++) {
+        const r = applyOne(g, p, fx[i], ctx);
         if (g.pending) {
           /* 先挂起的选项（任选资源/影响力检查点）负责把剩下的图标继续结算完。 */
-          g.pending.rest = (g.pending.rest || []).concat(iconFx.slice(i + 1));
+          g.pending.rest = (g.pending.rest || []).concat(fx.slice(i + 1));
           pushLog(g, `${p.name} 结算水井效果（+1 家纹 + ${(g.well.icons || []).join('/')}）`, 'act');
           return true;
         }
@@ -1476,18 +1491,9 @@ window.WCEngine = (function () {
     }
     return out;
   }
-  /* 水井预览：1 家纹 + 2 个板块收益 + (点数−1) 钱 + 格 11/12 的两个图标 */
+  /* 水井预览：1 家纹 + 格 11/12 的两块板块收益 + (点数−1) 钱 */
   function wellPreview(g, dieValue) {
-    const eff = [{ op: 'gain', what: 'seals', n: D.WELL.seal }];
-    for (const t of D.WELL.tiles) eff.push({ op: 'gain', what: t, n: 1 });
-    if (dieValue - 1 > 0) eff.push({ op: 'gain', what: 'coins', n: dieValue - 1 });
-    for (const t of (g.well.icons || [])) {
-      if (t === 'anyBase') eff.push({ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 });
-      else if (t === 'time') eff.push({ op: 'time', n: 1 });
-      else if (t === 'redFan') eff.push({ op: 'fan', kind: 'red', n: 1 });
-      else eff.push({ op: 'gain', what: t, n: 1 });
-    }
-    return eff;
+    return wellBenefitFx(g, dieValue);
   }
   function resolvePlace(g, cmd) {
     const p = currentPlayer(g);
@@ -1562,16 +1568,9 @@ window.WCEngine = (function () {
     if (kind === 'well') {
       settle(g.well, D.WELL.base, '水井', true);
       g.inHand = null;
-      /* 水井 = 1 家纹 + 2 个板块收益（珍珠/铁）+ 格 11/12 的两个图标；
-         统一走效果链，图标里若有「影响力」也能正确弹出「付不付家纹」的选择 */
-      const eff = [{ op: 'gain', what: 'seals', n: 1 }];
-      for (const t of D.WELL.tiles) eff.push({ op: 'gain', what: t, n: 1 });
-      for (const t of (g.well.icons || [])) {
-        if (t === 'redFan') eff.push({ op: 'fan', kind: 'red', n: 1 });
-        else if (t === 'anyBase') eff.push({ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 });
-        else if (t === 'time') eff.push({ op: 'time', n: 1 });
-        else eff.push({ op: 'gain', what: t, n: 1 });
-      }
+      /* 水井 = 1 家纹 + 格 11/12 的两块板块收益（不再额外加固定的珍珠/铁）；
+         差值钱已由 settle 先结算，不在这里重复加 (点数−1) 钱。 */
+      const eff = wellBenefitFx(g, 1);
       pushLog(g, `${p.name} 结算水井：+1 家纹 + ${(g.well.icons || []).join('/') || '无图标'}`, 'act');
       return finish(eff);
     }
