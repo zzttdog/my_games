@@ -4,11 +4,11 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>姬路城 The White Castle — 网页版</title>
-<link rel="stylesheet" href="css/style.css?v=20261125c">
+<link rel="stylesheet" href="css/style.css?v=20261128z11">
 <!-- 开局资源预加载：放在 <head> 里，遮罩早于任何卡图请求出现；清单由 net/tools/gen-imglist.py 生成 -->
-<script src="../net/client/games.js?v=20261125c"></script>
-<script src="../net/client/img-list.js?v=20261125c"></script>
-<script src="../net/client/preload.js?v=20261125c"></script>
+<script src="../net/client/games.js?v=20261128z11"></script>
+<script src="../net/client/img-list.js?v=20261128z11"></script>
+<script src="../net/client/preload.js?v=20261128z11"></script>
 </head>
 <body>
 <div id="app">
@@ -64,15 +64,22 @@
         </div>
       </div>
       <div class="setup-row">
+        <label>扩展</label>
+        <div class="seg" data-group="expansion">
+          <button data-v="base" class="on">基础</button>
+          <button data-v="matcha">茶道扩展</button>
+        </div>
+      </div>
+      <div class="setup-row">
         <label>你的家族</label>
         <div class="seg seats" data-group="seat"></div>
       </div>
       <div class="setup-row">
         <label>先后手</label>
         <div class="seg" data-group="order">
-          <button data-v="first" class="on">先手</button>
+          <button data-v="first">先手</button>
           <button data-v="second">后手</button>
-          <button data-v="random">随机</button>
+          <button data-v="random" class="on">随机</button>
         </div>
       </div>
       <div class="setup-row">
@@ -85,7 +92,7 @@
       </div>
 
       <button id="btnStart" class="primary">入 局</button>
-      <p class="setup-note" id="setupNote">3 轮 × 每玩家 3 回合 · 仅基础规则</p>
+      <p class="setup-note" id="setupNote">3 轮 × 每玩家 3 回合 · 基础规则</p>
     </div>
   </section>
 
@@ -94,14 +101,26 @@
 <div id="modalRoot" class="modal-root hidden"></div>
 <div id="toast" class="toast"></div>
 
-<script src="js/data.js?v=20261125c"></script>
-<script src="js/engine.js?v=20261125c"></script>
-<script src="js/ai.js?v=20261125c"></script>
-<script src="js/ui.js?v=20261125c"></script>
+<script src="js/data.js?v=20261128z11"></script>
+<script src="js/engine.js?v=20261128z11"></script>
+<script src="js/ai.js?v=20261128z11"></script>
+<script src="js/ui.js?v=20261128z11"></script>
 <!-- 本地存档：放在所有游戏脚本之后，单机与联机(iframe)共用；联机客机会自行禁用 -->
-<script src="../net/client/save.js?v=20261125c"></script>
+<script src="../net/client/save.js?v=20261128z11"></script>
 </body>
 </html>
+
+
+
+
+
+
+
+
+
+
+
+
 
 
 
