@@ -766,7 +766,7 @@ window.WCData = (function () {
       { id: 'wb-01', name: '武士板块 01', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-01-castle-scroll.jpg', blue: [{ op: 'castle', shade: 'dark', n: 1 }], yellow: [] },
       { id: 'wb-02', name: '武士板块 02', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-02-curtain-x.jpg', blue: [{ op: 'outskirtCurtain', curtain: 'blue', n: 1, free: true }], yellow: [] },
       { id: 'wb-03', name: '武士板块 03', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-03-teapot.jpg', blue: [{ op: 'geishaAction' }], yellow: [] },
-      { id: 'wb-04', name: '武士板块 04', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-04-folding-screen.jpg', blue: [{ op: 'outskirtBoth', free: true, n: 1 }], yellow: [] },
+      { id: 'wb-04', name: '武士板块 04', side: 'blue', imgY: 'tea/tiles/water-lily/art/water-lily-art-04-folding-screen.jpg', blue: [{ op: 'outskirtBoth', n: 1 }], yellow: [] },
       { id: 'wb-05', name: '武士板块 05', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-05-chasen-3.jpg', blue: [], yellow: [{ op: 'gain', what: 'chasen', n: 3 }] },
       { id: 'wb-06', name: '武士板块 06', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-06-bamboo-blind.jpg', blue: [], yellow: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 1 }] },
       { id: 'wb-07', name: '武士板块 07', side: 'yellow', imgY: 'tea/tiles/water-lily/art/water-lily-art-07-clan-coin.jpg', blue: [], yellow: [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'coins', n: 2 }] },
