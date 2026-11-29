@@ -7,8 +7,21 @@
   const D = window.WCData, E = window.WCEngine, A = window.WCAI;
   const $ = (s) => document.querySelector(s);
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  /* 静态 Pages 没有 Node 的 Accept 协商：卡图显式请求「原名.webp」，失败回退原图。 */
-  const assetSrc = (file) => (window.MGImg && MGImg.webp) ? MGImg.webp(file) : file;
+  /* 静态 Pages 没有 Node 的 Accept 协商：卡图显式请求「原名.webp」，失败回退原图。
+     图片 URL 也带上当前脚本版本：GitHub Pages 的 404/旧图会被浏览器缓存，
+     仅改脚本版本仍可能继续显示上一版的黑图；带 ?v= 可强制按版本重新取图。 */
+  const ASSET_V = (() => {
+    try {
+      const s = document.currentScript && document.currentScript.src;
+      const m = s && s.match(/[?&]v=([^&]+)/);
+      return m ? decodeURIComponent(m[1]) : '';
+    } catch (e) { return ''; }
+  })();
+  const assetSrc = (file) => {
+    const src = (window.MGImg && MGImg.webp) ? MGImg.webp(file) : file;
+    if (!src || !ASSET_V || /^(?:data:|blob:|https?:)/i.test(src)) return src;
+    return src + (src.indexOf('?') >= 0 ? '&' : '?') + 'v=' + encodeURIComponent(ASSET_V);
+  };
   const fallbackAttr = (window.MGImg && MGImg.fallback) ? ' onerror="MGImg.fallback(this)"' : '';
 
   const S = { g: null, opts: { players: 2, seat: 0, diff: 'normal', expansion: 'base', order: 'random' }, cards: [] };
