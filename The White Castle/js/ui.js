@@ -253,9 +253,13 @@
         const k = (D.MATCHA.lilyRewards.findIndex((z) => z.id === t.id) + 1) || 1;
         const name = ['crest-1', 'lantern-1', 'chasen-1', 'shell-1', 'coin-2', 'bird-1', 'fan-1', 'rice-1'][k - 1];
         const xy = X.pond.lilies[i] || X.pond.lilies[0];
-        ext += at(xy, `<img class="m-tile lily" src="assets/tea/tiles/water-lily/rewards/water-lily-reward-${String(k).padStart(2, '0')}-${name}.jpg" alt="" title="${esc(t.name)}"${fallbackAttr}>`, 'lily-slot');
+        const src = `tea/tiles/water-lily/rewards/water-lily-reward-${String(k).padStart(2, '0')}-${name}.jpg`;
+        ext += at(xy, `<img class="m-tile lily" src="assets/${assetSrc(src)}" alt="" title="${esc(t.name)}"${fallbackAttr}>`, 'lily-slot');
       });
-      ext += at(X.pond.ceremony, `<img class="m-tile ceremony blue" src="assets/tea/tiles/ceremony/blue/ceremony-blue-${String((parseInt(String(M.pondCeremony.id).split('-')[1], 10) || 1)).padStart(2, '0')}.jpg" alt="" title="池畔仪式板：${esc(M.pondCeremony.name)}"${fallbackAttr}>`, 'pond-ceremony');
+      {
+        const n = String((parseInt(String(M.pondCeremony.id).split('-')[1], 10) || 1)).padStart(2, '0');
+        ext += at(X.pond.ceremony, `<img class="m-tile ceremony blue" src="assets/${assetSrc(`tea/tiles/ceremony/blue/ceremony-blue-${n}.jpg`)}" alt="" title="池畔仪式板：${esc(M.pondCeremony.name)}"${fallbackAttr}>`, 'pond-ceremony');
+      }
       /* 池塘在入口左侧；入口右侧依次是路壹、路贰、茶屋。 */
       ext += at(X.pond.geisha, ghere('pond'), 'pond-geisha');
       ext += at(X.teaGarden.entrance, ghere('entrance'), 'path-spot entrance');
@@ -266,7 +270,8 @@
         const xy = X.teaHouse.rooms[i], cy = X.teaHouse.ceremony[i];
         ext += at(xy, ghere('house', 'house', 0, i), 'house-room');
         const n = (parseInt(String(r.ceremony.id).split('-')[1], 10) || 1);
-        ext += at(cy, `<img class="m-tile ceremony yellow" src="assets/tea/tiles/ceremony/yellow/ceremony-yellow-${String(n).padStart(2, '0')}.jpg" alt="" title="茶屋仪式板：${esc(r.ceremony.name)}"${fallbackAttr}>`, 'house-ceremony');
+        const cerSrc = `tea/tiles/ceremony/yellow/ceremony-yellow-${String(n).padStart(2, '0')}.jpg`;
+        ext += at(cy, `<img class="m-tile ceremony yellow" src="assets/${assetSrc(cerSrc)}" alt="" title="茶屋仪式板：${esc(r.ceremony.name)}"${fallbackAttr}>`, 'house-ceremony');
       });
       /* 两个牌堆：显示顶牌 + 剩余张数 */
       for (const [deck, xy] of Object.entries(X.decks)) {
