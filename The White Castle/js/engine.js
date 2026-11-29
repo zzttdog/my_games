@@ -170,16 +170,41 @@ window.WCEngine = (function () {
   /* ── 支付先行（结算与展示共用同一条规则）────────────────────
      ★ 一条效果链里所有「支付」({op:'gain', n<0}) 都提到最前面：
          先支付、后奖励，和卡面阅读顺序一致。
-       ★ 付不起只跳过【那一条】（2026-10-31 晚按用户要求改）：
-         以前是「开链前整体预检，任一支付付不起 → 整条链作废」；
-         现在改成逐条执行，哪条付不起就跳过哪条（写一条 warn 日志），
-         链里其余效果照常结算。
+       ★ 家纹支付现在单独作为 paySeal 选择（见 startSealPayment）：
+         不自动扣；选择不付时只跳过这段局部效果，外层收尾仍继续。
+       其他资源付不起仍逐条跳过（写 warn 日志），链里其余效果照常结算。
      ★ describeEffects 用同一个 orderEffects 排序，保证「看到的顺序 = 结算的顺序」。 */
   const isPayEffect = (e) => !!(e && e.op === 'gain' && e.n < 0);
+  const isSealPayEffect = (e) => !!(e && e.op === 'gain' && e.what === 'seals' && e.n < 0);
   function orderEffects(effects) {
     const list = (effects || []).slice();
     const pays = list.filter(isPayEffect);
     return pays.length ? pays.concat(list.filter((e) => !isPayEffect(e))) : list;
+  }
+
+  /* 支付家纹改为「可选」：不自动扣，弹窗选择。
+     ★ 用户规则：不支付 → 不扣家纹，并且这条效果链后面的效果都不执行。 */
+  function startSealPayment(g, p, cost, rest, ctx) {
+    const localRest = rest || [];
+    const options = [];
+    if (p.seals >= cost) {
+      options.push({ id: 'pay', label: `支付 ${cost} 家纹，继续执行后续效果`, pay: true });
+    }
+    options.push({
+      id: 'skip',
+      label: p.seals >= cost
+        ? `不支付 ${cost} 家纹，跳过后续效果`
+        : `家纹不足（需要 ${cost}，当前 ${p.seals}），跳过后续效果`,
+      pay: false
+    });
+    g.pending = {
+      kind: 'paySeal', playerId: p.id, cost,
+      /* rest = 这条支付所在的局部效果链；skipLocal = 这段局部效果的长度。
+         外层的收尾效果会由 runEffects 追加到 rest 后面；选择不付时只跳过
+         局部这段，外层已有的奖励（例如绿线印刷格）仍然结算。 */
+      rest: localRest, skipLocal: localRest.length, ctx: ctx || null, options
+    };
+    return false;
   }
 
   /* ── 效果解释器：逐项执行；遇选择则设 g.pending 并把剩余效果挂到 rest ── */
@@ -189,6 +214,10 @@ window.WCEngine = (function () {
       const e = list[i];
       if (!e) continue;
       if (e.op === 'lantern') { list.splice(i, 1, ...lanternEffects(p)); i--; continue; }
+      /* 家纹支付：不自动扣，挂起让玩家选；不给「付不起也继续后续」的机会。 */
+      if (isSealPayEffect(e)) {
+        return startSealPayment(g, p, -e.n, list.slice(i + 1), ctx);
+      }
       const res = applyOne(g, p, e, ctx);
       if (res === 'abort') return true;   // 效果链中断 = 本动作结束（不是挂起）
       if (res) {
@@ -202,8 +231,24 @@ window.WCEngine = (function () {
     }
     return true;
   }
-  function runEffects(g, p, effects, ctx) {
-    if (applyEffects(g, p, effects, ctx)) postChain(g, ctx);
+  function runEffects(g, p, effects, ctx, tail) {
+    const done = applyEffects(g, p, effects, ctx);
+    const after = tail || [];
+    if (done) {
+      if (after.length) runEffects(g, p, after, ctx);
+      else postChain(g, ctx);
+      return;
+    }
+    /* 局部效果挂起了选择：把外层收尾挂到 pending.rest 后面。
+       paySeal 的 skipLocal 只覆盖局部段，选「不支付」时这些收尾仍会执行。 */
+    if (after.length) {
+      if (g.pending) {
+        g.pending.rest = (g.pending.rest || []).concat(after);
+        g.pending.ctx = ctx || null;
+      } else {
+        runEffects(g, p, after, ctx);
+      }
+    }
   }
   function postChain(g, ctx) {
     if (g.phase === 'roundEnd') { advanceRoundEnd(g); return; }
@@ -259,7 +304,7 @@ window.WCEngine = (function () {
       case 'outskirtGain': return startOutskirtGain(g, p, e, ctx);
       case 'trainingYellow': return startTrainYellow(g, p, e.n || 1, ctx);
       case 'trainingBlue': return startTrainBlue(g, p, ctx);
-      case 'gardenGain': return startGardenGain(g, p, e.n || 1, ctx);
+      case 'gardenGain': return startGardenGain(g, p, e, ctx);
       case 'vp':
         p.vp = (p.vp || 0) + (e.n || 0);
         pushLog(g, `${p.name} +${e.n} 分`, 'act');
@@ -402,7 +447,7 @@ window.WCEngine = (function () {
       if (card.dark && card.dark[i]) return;
       if (fx && fx.length) lights.push({ id: String(i), effects: fx, label: `浅色：${describeEffects(fx)}` });
     });
-    if (lights.length === 1) { runEffects(g, p, lights[0].effects.concat(rest || []), ctx); return; }
+    if (lights.length === 1) { runEffects(g, p, lights[0].effects, ctx, rest || []); return; }
     if (lights.length > 1) {
       g.pending = { kind: 'choose', playerId: p.id, rest: rest || [], ctx: ctx || null, options: lights };
       return;
@@ -470,7 +515,7 @@ window.WCEngine = (function () {
       };
       return;
     }
-    runEffects(g, p, reward.concat(rest || []), ctx);
+    runEffects(g, p, reward, ctx, rest || []);
   }
 
   /* 训练场板块：areas 里扁平取出（含朝上面） */
@@ -545,7 +590,7 @@ window.WCEngine = (function () {
       };
       return;
     }
-    runEffects(g, p, seqs.reduce((acc, s) => acc.concat(s.eff), []).concat(rest || []), ctx);
+    runEffects(g, p, seqs.reduce((acc, s) => acc.concat(s.eff), []), ctx, rest || []);
   }
 
   /* 领地行动：任选 1 队列领下一格奖励（不放骰、不执行家族行动） */
@@ -662,18 +707,23 @@ window.WCEngine = (function () {
     return true;
   }
 
-  /* 从自己园丁所在庭院卡领奖励 */
-  function startGardenGain(g, p, n, _ctx) {
-    const cards = p.gardeners
-      .map((gd) => courtyardCard(g, gd.cardId))
-      .filter(Boolean);
+  /* 仪式板 cy-06「两次园丁左侧奖励」：
+     从当前庭院场上（layer a = 园丁卡左）实际摆放的园丁卡中任选 n 次，
+     不再固定用数据表里的 g13/g14/g15；牌堆每局随机，场上可能一张都不是那三张。 */
+  function startGardenGain(g, p, e, _ctx) {
+    const n = (e && e.n) || 1;
+    const used = (e && e.used) || [];
+    const cards = g.courtyard.slots
+      .filter((s) => s.layer === 'a' && s.card)
+      .map((s) => s.card)
+      .filter((c) => !used.includes(c.id));
     const opts = cards.map((c) => ({
       id: c.id,
-      label: `${describeEffects(c.reward) || '无奖励'}${c.end ? `（终局 ${c.end} 分）` : ''}`,
+      label: `${c.name}：${describeEffects(c.reward) || '无奖励'}${c.end ? `（终局 ${c.end} 分）` : ''}`,
       effects: c.reward
     }));
-    if (!opts.length) { pushLog(g, `${p.name} 没有在场园丁`, 'warn'); return false; }
-    g.pending = { kind: 'gardenGain', playerId: p.id, n, used: [], options: opts };
+    if (!opts.length) { pushLog(g, `${p.name} 场上没有可选的园丁左侧奖励`, 'warn'); return false; }
+    g.pending = { kind: 'gardenGain', playerId: p.id, n, used, options: opts };
     return true;
   }
 
@@ -824,14 +874,21 @@ window.WCEngine = (function () {
   }
   function startCardPick(g, p, e) {
     const opts = [];
+    const curtainFx = (top, curtain) => {
+      const fx = curtain === 'yellow' ? (top.yellow || []) : (top.blue || []);
+      if (!e.free || curtain !== 'blue') return fx;
+      /* 蓝帘免家纹：既不能显示“支付1家纹”，也不能实际扣纹。
+         以前只处理了 both 分支，单蓝帘的免费卡（W02 / CB-01）仍会扣 1 纹。 */
+      return fx.filter((x) => !(x.op === 'gain' && x.what === 'seals' && x.n < 0));
+    };
     for (const deck of ['calligraphy', 'flower']) {
       const top = (g.matcha.decks[deck] || [])[g.matcha.decks[deck].length - 1];
       if (!top) continue;
       if (e.both) {
         /* 园丁卡右(2)：选一张书法/花道卡，按自选顺序执行黄帘+蓝帘（不拿牌，免蓝帘家纹）。
            两种顺序各做一个选项，避免后续再弹一层“先黄还是先蓝”。 */
-        const y = top.yellow || [];
-        const b = (e.free ? (top.blue || []).filter((x) => !(x.op === 'gain' && x.what === 'seals' && x.n < 0)) : (top.blue || []));
+        const y = curtainFx(top, 'yellow');
+        const b = curtainFx(top, 'blue');
         opts.push({
           id: opts.length, deck, card: top,
           label: `「${top.name}」先黄帘后蓝帘：${describeEffects(y)}；${describeEffects(b)}（不拿牌）`,
@@ -844,15 +901,16 @@ window.WCEngine = (function () {
         });
         continue;
       }
-      const fx = e.curtain === 'yellow' ? top.yellow : top.blue;
+      const curtain = e.curtain === 'yellow' ? 'yellow' : 'blue';
+      const fx = curtainFx(top, curtain);
       opts.push({
         id: opts.length, deck, card: top,
-        label: `「${top.name}」${e.curtain === 'yellow' ? '黄帘' : '蓝帘'}：${describeEffects(fx) || '无'}${e.take ? '（拿入灯笼区）' : ''}`,
-        effects: fx || []
+        label: `「${top.name}」${curtain === 'yellow' ? '黄帘' : '蓝帘'}${e.free && curtain === 'blue' ? '（免家纹）' : ''}：${describeEffects(fx) || '无'}${e.take ? '（拿入灯笼区）' : ''}`,
+        effects: fx
       });
     }
     if (!opts.length) { runEffects(g, p, e.rest || [], e.ctx || null); return false; }
-    g.pending = { kind: 'cardPick', playerId: p.id, options: opts, take: !!e.take, curtain: e.curtain || 'yellow', n: e.n || 1, rest: e.rest || [], ctx: e.ctx || null };
+    g.pending = { kind: 'cardPick', playerId: p.id, options: opts, take: !!e.take, free: !!e.free, both: !!e.both, curtain: e.curtain || 'yellow', n: e.n || 1, rest: e.rest || [], ctx: e.ctx || null };
     return true;
   }
   /* 茶屋工位帘色映射：上排＝书法蓝 / 花道黄；下排＝书法黄 / 花道蓝。
@@ -890,7 +948,7 @@ window.WCEngine = (function () {
     return startOutskirtAction(g, p, list, rest, ctx, at);
   }
   function startMatchaCurtain(g, p, e, ctx) {
-    return startCardPick(g, p, { curtain: e.curtain || 'yellow', take: false, n: e.n || 1, rest: [], ctx });
+    return startCardPick(g, p, { curtain: e.curtain || 'yellow', take: false, free: !!e.free, n: e.n || 1, rest: [], ctx });
   }
   function gainLily(g, p, n) {
     const eff = [];
@@ -947,6 +1005,7 @@ window.WCEngine = (function () {
         expansion: opts.expansion === 'matcha' ? 'matcha' : 'base' },
       phase: 'draft', round: 1, turnIdx: 0,
       turnOrder: null,                              // 下面按「先手 / 后手 / 随机」生成
+      turnsTaken: Array(playerCount).fill(0),        // 本轮每位玩家已结束的行动次数（UI 显示 N/3 或 N/4）
       players: [], bridges: {}, castle: null, courtyard: {}, training: null,
       well: { dice: [] }, wall: [], outskirts: null,
       inHand: null, pending: null, roundEndQueue: [],
@@ -1008,10 +1067,10 @@ window.WCEngine = (function () {
            两张顶牌的执行顺序由玩家自选，不拿牌。 */
         outskirts: [{ dice: [], base: 5, row: 'upper' }, { dice: [], base: 5, row: 'lower' }],
         decks: {
-          /* 用户最新口径：两副牌各 8 张全部保留，2 人局不再按 ♦ 标记移除。
-             （官方 2 人局变体是移除 ♦ 牌，如需严格官方规则再加开关。） */
-          calligraphy: shuffle(g, D.MATCHA.cardDefs.filter((c) => c.deck === 'calligraphy').map((c, i) => Object.assign(clone(c), { uid: 'cal' + i }))),
-          flower: shuffle(g, D.MATCHA.cardDefs.filter((c) => c.deck === 'flower').map((c, i) => Object.assign(clone(c), { uid: 'flo' + i })))
+          /* 用户口径：2 人局按 ♦ 标记移除 4 张牌（书法 2 + 花道 2）；
+             3/4 人局两副牌各 8 张全部保留。 */
+          calligraphy: shuffle(g, D.MATCHA.cardDefs.filter((c) => c.deck === 'calligraphy' && (playerCount >= 3 || !c.diamond)).map((c, i) => Object.assign(clone(c), { uid: 'cal' + i }))),
+          flower: shuffle(g, D.MATCHA.cardDefs.filter((c) => c.deck === 'flower' && (playerCount >= 3 || !c.diamond)).map((c, i) => Object.assign(clone(c), { uid: 'flo' + i })))
         },
         /* 茶道设置：蓝面仪式板先扣掉池畔 1 张，余下的按「起始卡对」摆；
            每个玩家选哪一对，就同时拿到那一对下面的仪式板。 */
@@ -1020,10 +1079,16 @@ window.WCEngine = (function () {
     }
 
     /* 城堡：6 房间（含第三层天守阁）各配 1 卡，余为牌库 */
-    /* 规则：只有天守阁(r6)有房间卡；其余 5 房在家臣晋升时收走该房的城郊卡并补牌 */
-    const roomDeck = shuffle(g, cardPool(D.ROOM_CARDS).map(clone));
+    /* 规则：只有天守阁(r6)有房间卡；其余 5 房在家臣晋升时收走该房的城郊卡并补牌。
+       ★ 茶道局：3 张扩展大名卡 rc11-rc13 并入基础房间牌堆一起随机抽，
+       天守阁从混合牌堆顶抽 1 张（可能是基础房间卡，也可能扩展大名卡）。 */
+    const roomPool = expansionOn
+      ? D.ROOM_CARDS
+      : D.ROOM_CARDS.filter((c) => !c.matchaOnly);
+    const roomDeck = shuffle(g, roomPool.map(clone));
+    const r6Card = roomDeck.pop();
     g.castle = {
-      rooms: D.ROOM_DEFS.map((def) => ({ def, card: def.id === 'r6' ? roomDeck.pop() : null, dice: [] })),
+      rooms: D.ROOM_DEFS.map((def) => ({ def, card: def.id === 'r6' ? r6Card : null, dice: [] })),
       deck: roomDeck,
       /* 每层剩余的房间卡：地头层 / 使节层 / 大名层各一堆 */
       roomDecks: {
@@ -1031,7 +1096,7 @@ window.WCEngine = (function () {
         f2: roomDeck.slice(3, 6),
         f3: roomDeck.slice(6)
       },
-      daimyoDeck: shuffle(g, D.DAIMYO_CARDS.map(clone))
+      daimyoDeck: []
     };
 
     /* 庭院：a 列 / b 列各 6 张牌堆，各抽 3 张摆成三行 */
@@ -1490,9 +1555,14 @@ window.WCEngine = (function () {
       });
       M.outskirts.forEach((s, i) => {
         if (s.dice.length >= cap) return;
-        const row = s.row === 'blue' ? 'blue' : 'yellow';
-        const top = ['calligraphy', 'flower'].map((d) => (M.decks[d][M.decks[d].length - 1] || null)).filter(Boolean);
-        const txt = top.map((c) => `「${c.name}」${row === 'yellow' ? '上排黄帘' : '下排蓝帘'}：${describeEffects(c[row]) || '无'}`).join('；');
+        const top = ['calligraphy', 'flower'].map((d) => {
+          const card = M.decks[d][M.decks[d].length - 1];
+          return card ? { deck: d, card } : null;
+        }).filter(Boolean);
+        const txt = top.map(({ deck, card }) => {
+          const cur = outskirtCurtain(deck, s.row);
+          return `「${card.name}」${cur === 'yellow' ? '黄帘' : '蓝帘'}：${describeEffects(card[cur]) || '无'}`;
+        }).join('；');
         tryPush('outskirt:' + i, 'outskirt', `茶屋工位${i === 0 ? '上排' : '下排'}（${s.base} 点）：${txt}`, s.base, s);
       });
     }
@@ -1504,8 +1574,10 @@ window.WCEngine = (function () {
     const strips = queueStrip(g);
     if (qs[die.color] && qs[die.color].dice.length < 1) {
       const st = strips[die.color];
-      /* ★ 奖励格看「已派几个人」，不看这条队列放了几颗骰 */
-      const reward = (st.rewards || [])[stripIndex(p, die.color, g)] || [];
+      /* ★ 奖励格：前三条线看「已派几个人」；绿线没有成员池，按骰值 1–6 取格。
+         预览口径必须与 resolvePlace 的绿线结算一致。 */
+      const cell = die.color === 'green' ? clamp((die.value || 1) - 1, 0, 5) : stripIndex(p, die.color, g);
+      const reward = (st.rewards || [])[cell] || [];
       tryPush('domain:' + die.color, 'domain',
         describeEffects(reward.concat(domainCardEffects(p, die.color))), st.base, qs[die.color]);
     }
@@ -1713,7 +1785,7 @@ window.WCEngine = (function () {
         if (room) {
           g.matcha.teaHouse.rooms[opt.dest.room].geishas.push(p.id);
           pushLog(g, `${p.name} 艺妓进入茶屋第 ${opt.dest.room + 1} 间，执行仪式板「${room.ceremony.name}」`, 'act');
-          runEffects(g, p, (room.ceremony.fx || []).concat(rest2), null);
+          runEffects(g, p, (room.ceremony.fx || []), null, rest2);
         } else runEffects(g, p, rest2, null);
       } else runEffects(g, p, rest2, null);
       return;
@@ -1746,7 +1818,7 @@ window.WCEngine = (function () {
           }
         }
       }
-      runEffects(g, p, (opt.effects || []).concat(pd.n > 1 ? [{ op: 'outskirtCurtain', curtain: pd.curtain, n: pd.n - 1 }] : []).concat(pd.rest || []), pd.ctx || null);
+      runEffects(g, p, (opt.effects || []).concat(pd.n > 1 ? [{ op: 'outskirtCurtain', curtain: pd.curtain, n: pd.n - 1, free: pd.free }] : []), pd.ctx || null, pd.rest || []);
       return;
     }
 
@@ -1754,13 +1826,26 @@ window.WCEngine = (function () {
     if (!opt) return;
     g.pending = null;
     switch (pd.kind) {
+      case 'paySeal': {
+        if (opt.pay && p.seals >= pd.cost) {
+          p.seals -= pd.cost;
+          pushLog(g, `${p.name} 支付 ${pd.cost} 家纹`, 'pay');
+          runEffects(g, p, rest, ctx);
+        } else {
+          const skipLocal = Math.min(pd.skipLocal == null ? rest.length : pd.skipLocal, rest.length);
+          const after = rest.slice(skipLocal);
+          pushLog(g, `${p.name} 不支付 ${pd.cost} 家纹，跳过后续效果`, 'warn');
+          runEffects(g, p, after, ctx);
+        }
+        break;
+      }
       case 'choose':
       case 'wallPick':
         if (pd.roomPick) {
           const keep = g.castle.rooms.find((r) => r.def.id === 'r6');
           if (keep && keep.card) { keep.card.used = keep.card.used || []; keep.card.used.push(String(opt.id)); }
         }
-        runEffects(g, p, (opt.effects || []).concat(rest), ctx); break;
+        runEffects(g, p, (opt.effects || []), ctx, rest); break;
       case 'orderPick': {
         const k = +opt.id;
         const first = pd.seqs[k];
@@ -1768,7 +1853,7 @@ window.WCEngine = (function () {
         const flat = first.eff.concat(...restSeqs.map((x) => x.eff));
         /* 日志直接用按钮文案（已写成「先结算：效果」/「先执行：效果」，不再带格号或板块名） */
         pushLog(g, opt.label || `先结算：${describeEffects(first.eff) || '无奖励'}`, 'act');
-        runEffects(g, p, flat.concat(pd.rest || []), ctx);
+        runEffects(g, p, flat, ctx, pd.rest || []);
         break;
       }
       case 'retainer': resolveRetainer(g, p, opt, rest, ctx); break;
@@ -1784,41 +1869,47 @@ window.WCEngine = (function () {
         const eff = (st.rewards || [])[cell] || [];
         q.covered++;
         pushLog(g, `${p.name} 执行个人领地「${st.laneName}」：已派 ${cell}/5 → ${describeEffects(eff) || '无奖励'}`, 'act');
-        runEffects(g, p, eff.concat(opt.cardEff || []).concat(rest), ctx); break;
+        runEffects(g, p, eff.concat(opt.cardEff || []), ctx, rest); break;
       }
       case 'castle': {
         const more = pd.n - 1 > 0 ? [{ op: 'castle', color: pd.color, shade: pd.shade, n: pd.n - 1 }] : [];
-        runEffects(g, p, opt.effects.concat(more).concat(rest), ctx);
+        runEffects(g, p, opt.effects.concat(more), ctx, rest);
         break;
       }
       case 'outskirtGain': {
         if (opt.seal) pay(g, p, 'seals', 1);
         const more = pd.n - 1 > 0 ? [{ op: 'outskirtGain', curtain: pd.curtain, n: pd.n - 1, free: pd.free }] : [];
-        runEffects(g, p, opt.effects.concat(more).concat(rest), ctx);
+        runEffects(g, p, opt.effects.concat(more), ctx, rest);
         break;
       }
       case 'trainYellow': {
         const more = pd.n - 1 > 0 ? [{ op: 'trainingYellow', n: pd.n - 1 }] : [];
-        runEffects(g, p, opt.effects.concat(more).concat(rest), ctx);
+        runEffects(g, p, opt.effects.concat(more), ctx, rest);
         break;
       }
-      case 'trainBlue': runEffects(g, p, opt.effects.concat(rest), ctx); break;
+      case 'trainBlue': runEffects(g, p, opt.effects, ctx, rest); break;
       /* 池塘：睡莲奖励 / 付 3 钱执行池畔仪式板 / 跳过。
          以前只创建了 pondAction 弹窗，resolveChoose 里没有分支，
          点选项后 pending 不会被消费，所以玩家看到「点了没反应」。 */
       case 'pondAction':
-        runEffects(g, p, (opt.effects || []).concat(rest), ctx);
+        runEffects(g, p, (opt.effects || []), ctx, rest);
         break;
       case 'gardenGain': {
-        const used = pd.used.concat([opt.id]);
+        const used = (pd.used || []).concat([opt.id]);
         if (pd.n - 1 > 0) {
           const remain = pd.options.filter((o) => !used.includes(o.id));
           runEffects(g, p, opt.effects, ctx);
           if (!g.pending) {
             if (remain.length) { g.pending = { kind: 'gardenGain', playerId: p.id, n: pd.n - 1, used, options: remain, rest, ctx }; }
             else runEffects(g, p, rest, ctx);
+          } else {
+            /* 第一次奖励自己挂起了选择（例如「任选资源」）时，第二次奖励
+               不能丢；把剩余 gardenGain 接在当前 pending 的 rest 后面。 */
+            g.pending.rest = (g.pending.rest || []).concat([
+              { op: 'gardenGain', n: pd.n - 1, used }
+            ]).concat(rest);
           }
-        } else runEffects(g, p, opt.effects.concat(rest), ctx);
+        } else runEffects(g, p, opt.effects, ctx, rest);
         break;
       }
       case 'timeMove': resolveTimeMove(g, p, pd, opt, rest, ctx); break;
@@ -1830,6 +1921,9 @@ window.WCEngine = (function () {
   function bridgeDiceLeft(g) { return activeBridges(g).reduce((s, b) => s + g.bridges[b].dice.length, 0); }
   function endTurn(g) {
     g.awaitEnd = false;
+    const pid = g.turnOrder[g.turnIdx];
+    g.turnsTaken = g.turnsTaken || Array(g.players.length).fill(0);
+    g.turnsTaken[pid] = (g.turnsTaken[pid] || 0) + 1;
     /* 基础：3 桥，剩 3 颗 = 每人 3 动；茶道：4 桥，剩 4 颗 = 每人 4 动。 */
     const target = g.config.expansion === 'matcha' ? 4 : 3;
     if (bridgeDiceLeft(g) <= target) return startRoundEnd(g);
@@ -1911,6 +2005,7 @@ window.WCEngine = (function () {
     dealDice(g);
     g.round++;
     g.turnIdx = 0;
+    g.turnsTaken = Array(g.players.length).fill(0);
     g.phase = 'play';
     g.turnStartIdx = g.snapshots.length;      // 新一轮第一位玩家的回合起点
     pushLog(g, `第 ${g.round} 轮开始`, 'round');
@@ -2120,9 +2215,11 @@ window.WCEngine = (function () {
       refreshPending(g);                          // 钱变了，家臣「进城门」等选项可能刚变得可用
     } else if (cmd.id === 'seal2res' && p.seals >= 2) {
       p.seals -= 2;
-      pushLog(g, `${p.name} 用 2 家纹换 1 资源`, 'pay');
-      /* ★ 携带原 pending 的 ctx：兑换完恢复 resume 时，嵌套链后置上下文不丢（2026-11-01 修） */
-      g.pending = { kind: 'gainAny', playerId: p.id, pool: ['iron', 'food', 'pearl'], n: 1, rest: [], ctx: (resume && resume.ctx) || null, resume };
+      pushLog(g, `${p.name} 用 2 家纹换 1 资源/茶筅`, 'pay');
+      /* ★ 携带原 pending 的 ctx：兑换完恢复 resume 时，嵌套链后置上下文不丢（2026-11-01 修）
+         茶道扩：2 家纹可换任意基础资源或 1 茶筅（实体个人板印刷规则）。 */
+      const pool = matchaOn(g) ? ['iron', 'food', 'pearl', 'chasen'] : ['iron', 'food', 'pearl'];
+      g.pending = { kind: 'gainAny', playerId: p.id, pool, n: 1, rest: [], ctx: (resume && resume.ctx) || null, resume };
     } else if (cmd.id === 'seal2chasen' && p.seals >= 2 && matchaOn(g)) {
       p.seals -= 2; gain(g, p, 'chasen', 1);
       pushLog(g, `${p.name} 用 2 家纹换 1 茶筅`, 'pay');

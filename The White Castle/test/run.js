@@ -110,6 +110,21 @@ section('主循环 3 轮 × 3 回合');
     '终局总分 = 7 项之和');
 }
 
+/* ── 1b. 本轮行动次数计数（UI 显示 N/3 或 N/4）────────────── */
+section('行动次数计数');
+{
+  for (const exp of ['base', 'matcha']) {
+    const g = E.newGame({ playerCount: 2, expansion: exp, seed: 12 });
+    finishDraft(g);
+    const p = E.currentPlayer(g);
+    ok(Array.isArray(g.turnsTaken) && g.turnsTaken.every((n) => n === 0), `${exp}：开局每人已行动 0 次`);
+    g.awaitEnd = true;
+    E.apply(g, { type: 'endTurn' });
+    ok(g.turnsTaken[p.id] === 1, `${exp}：结束第 1 次行动后计数=1`);
+    ok(E.currentPlayer(g).id !== p.id, `${exp}：行动计数后轮到下一位玩家`);
+  }
+}
+
 /* ── 2. 影响力轨：跨季付纹 / 付不起停本季 ─────────────── */
 section('影响力轨检查点');
 {
@@ -422,6 +437,78 @@ section('付不起跳过单条');
   ok(p.res.iron === before.iron + 3, `链里的 +3铁 照常结算（${before.iron}→${p.res.iron}）`);
   ok(p.coins === before.coins + 2, `链里的 +2钱 照常结算（${before.coins}→${p.coins}）`);
   ok(g.log.some((l) => /付不起 2 珍珠，跳过本条/.test(l.text)), '日志写明「跳过本条」');
+}
+
+/* ── 4e-2. 家纹支付必须可选：不自动扣，不付时跳过本条后续 ───── */
+section('家纹支付可选');
+{
+  const mk = (seals) => {
+    const g = E.newGame({ playerCount: 2, seed: 78 });
+    finishDraft(g);
+    const p = E.currentPlayer(g);
+    p.seals = seals;
+    return { g, p };
+  };
+  /* 付得起：点选项后先弹出支付/不支付，不能自动扣 */
+  {
+    const { g, p } = mk(1);
+    const coins0 = p.coins, vp0 = p.vp || 0;
+    g.pending = { kind: 'choose', playerId: p.id, rest: [], ctx: null,
+      options: [{ id: 0, label: '测试链', effects: [
+        { op: 'gain', what: 'seals', n: -1 },
+        { op: 'gain', what: 'coins', n: 2 },
+        { op: 'vp', n: 1 }
+      ] }] };
+    E.apply(g, { type: 'choose', optionId: 0 });
+    ok(g.pending && g.pending.kind === 'paySeal', '支付家纹效果 → 弹出支付/不支付选择');
+    ok(p.seals === 1, `未选择前不自动扣家纹（剩余 ${p.seals}）`);
+    ok(g.pending.options.length === 2 && /支付 1 家纹/.test(g.pending.options[0].label), '付得起时提供「支付」选项');
+    E.apply(g, { type: 'choose', optionId: 1 });   // 不支付
+    ok(p.seals === 1, `选择不支付 → 家纹保留（剩余 ${p.seals}）`);
+    ok(p.coins === coins0 && (p.vp || 0) === vp0, '选择不支付 → 本条后续 +2钱/+1分也不执行');
+  }
+  /* 付得起：选择支付才扣，后续正常结算 */
+  {
+    const { g, p } = mk(1);
+    const coins0 = p.coins, vp0 = p.vp || 0;
+    g.pending = { kind: 'choose', playerId: p.id, rest: [], ctx: null,
+      options: [{ id: 0, label: '测试链', effects: [
+        { op: 'gain', what: 'seals', n: -1 },
+        { op: 'gain', what: 'coins', n: 2 },
+        { op: 'vp', n: 1 }
+      ] }] };
+    E.apply(g, { type: 'choose', optionId: 0 });
+    E.apply(g, { type: 'choose', optionId: 0 });   // 支付
+    ok(p.seals === 0, `选择支付 → 扣 1 家纹（剩余 ${p.seals}）`);
+    ok(p.coins === coins0 + 2 && (p.vp || 0) === vp0 + 1, '选择支付 → 后续 +2钱/+1分正常结算');
+  }
+  /* 付不起：只给「跳过」，不能强行扣成负数 */
+  {
+    const { g, p } = mk(0);
+    const coins0 = p.coins;
+    g.pending = { kind: 'choose', playerId: p.id, rest: [], ctx: null,
+      options: [{ id: 0, label: '测试链', effects: [
+        { op: 'gain', what: 'seals', n: -1 },
+        { op: 'gain', what: 'coins', n: 2 }
+      ] }] };
+    E.apply(g, { type: 'choose', optionId: 0 });
+    ok(g.pending && g.pending.kind === 'paySeal' && g.pending.options.length === 1, '家纹不足 → 只给「跳过」选项');
+    E.apply(g, { type: 'choose', optionId: 0 });
+    ok(p.seals === 0 && p.coins === coins0, '家纹不足 → 不扣家纹，后续 +2钱不执行');
+  }
+  /* 外层奖励不能被“不支付”误伤（绿线额外行动旁的印刷奖励） */
+  {
+    const { g, p } = mk(1);
+    const vp0 = p.vp || 0;
+    g.pending = { kind: 'choose', playerId: p.id, rest: [{ op: 'vp', n: 1 }], ctx: null,
+      options: [{ id: 0, label: '额外行动', effects: [
+        { op: 'gain', what: 'seals', n: -1 },
+        { op: 'vp', n: 2 }
+      ] }] };
+    E.apply(g, { type: 'choose', optionId: 0 });
+    E.apply(g, { type: 'choose', optionId: 1 });   // 不支付
+    ok((p.vp || 0) === vp0 + 1, '不支付只跳过额外行动，外层 +1分仍结算');
+  }
 }
 
 /* ── 4f. 武士板块多块时可选执行顺序（C13 蓝+黄两块）─────── */
@@ -929,13 +1016,43 @@ section('茶道扩展 · 基础接入');
   }
   ok(p.res.chasen >= chasen0 + 3, `绿线 3 点特殊：至少 +3 茶筅（实得 ${p.res.chasen - chasen0}）`);
 
+  /* 茶道 2 家纹兑换：按钮进入 gainAny 时必须把茶筅纳入可选项 */
+  {
+    const gx = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 205 });
+    finishDraft(gx);
+    const px = E.currentPlayer(gx);
+    px.seals = 2;
+    E.apply(gx, { type: 'exchange', id: 'seal2res' });
+    ok(gx.pending && gx.pending.kind === 'gainAny', '茶道 2 纹兑换进入选资源');
+    ok(gx.pending && gx.pending.pool.includes('chasen'), '茶道 2 纹兑换选项包含茶筅');
+  }
+
+  /* 绿线预览必须按骰值取格，不能固定第 1 格 */
+  {
+    const gp = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 206 });
+    finishDraft(gp);
+    const pp = E.currentPlayer(gp);
+    const gd = gp.bridges.green.dice[0];
+    gd.value = 5;
+    gp.inHand = { die: gd, bridge: 'green', side: 'left', lantern: false };
+    const gc = E.legalCommands(gp).find((c) => c.type === 'placeDie' && c.slot === 'domain:green');
+    ok(!!gc, '绿线 5 点存在个人领地落点');
+    ok(gc && /铁/.test(gc.label) && /食物/.test(gc.label) && /珍珠/.test(gc.label), `绿线 5 点预览取第 5 格（${gc ? gc.label : '无'}）`);
+  }
+
   /* 完整茶道 setup：扩展状态、仪式板、睡莲、牌堆、艺妓、个人仪式板 */
   ok(D.START_ACTION_CARDS.length === 8, 'starting-action总表：4 种各 2 张 = 8 张');
   ok(D.START_ACTION_CARDS.filter((c) => !c.matchaOnly).length === 6, '基础局过滤后起始行动卡 = 6 张');
   const sg = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 204 });
   ok(!!sg.matcha && sg.matcha.teaHouse.rooms.length === 3, '完整茶道：茶屋 3 间');
   ok(!!sg.matcha.pondCeremony && sg.matcha.lily.length === 3, '完整茶道：池畔仪式板 + 3 睡莲');
-  ok(sg.matcha.decks.calligraphy.length === 8 && sg.matcha.decks.flower.length === 8, '完整茶道：书法/花道各 8 张全部保留');
+  ok(sg.matcha.decks.calligraphy.length === 6 && sg.matcha.decks.flower.length === 6, '2 人茶道：书法/花道各 6 张（移除 ♦ 牌）');
+  ok(sg.matcha.decks.calligraphy.every((c) => !c.diamond) && sg.matcha.decks.flower.every((c) => !c.diamond), '2 人茶道：两副牌都不含 ♦ 标记牌');
+  const sg3 = E.newGame({ playerCount: 3, expansion: 'matcha', seed: 204 });
+  ok(sg3.matcha.decks.calligraphy.length === 8 && sg3.matcha.decks.flower.length === 8, '3 人茶道：书法/花道各 8 张全部保留');
+  ok(sg3.matcha.decks.calligraphy.some((c) => c.diamond) && sg3.matcha.decks.flower.some((c) => c.diamond), '3 人茶道：♦ 牌保留');
+  const sg4 = E.newGame({ playerCount: 4, expansion: 'matcha', seed: 204 });
+  ok(sg4.matcha.decks.calligraphy.length === 8 && sg4.matcha.decks.flower.length === 8, '4 人茶道：书法/花道各 8 张全部保留');
   ok(sg.matcha.teaFields.length === 2 && sg.matcha.outskirts.length === 2, '完整茶道：茶园 2 格 / 城郊 2 格');
   ok(sg.matcha.teaFields[0].base === 3 && sg.matcha.teaFields[1].base === 5, '完整茶道：茶园自左向右 3 点 / 5 点');
   ok(sg.matcha.outskirts.every((s) => s.base === 5), '完整茶道：茶屋两个工位都是 5 点');
@@ -946,6 +1063,68 @@ section('茶道扩展 · 基础接入');
   ok(sg.pending && sg.pending.pairs.every((pair) => !!pair.cer), '完整茶道：每组起始卡下面都配 1 张蓝面仪式板');
   ok(sg.pending && sg.pending.pairs.length === 3 && new Set(sg.pending.pairs.map((pair) => pair.act.id)).size === 3 && new Set(sg.pending.pairs.map((pair) => pair.res.id)).size === 3, '完整茶道：起始行动/资源牌堆不放回抽取，3 组互不重复');
   ok(sg.pending && new Set(sg.pending.pairs.map((pair) => pair.cer.id)).size === 3, '完整茶道：3 组的仪式板也互不重复');
+
+  /* 扩展大名卡：茶道局把 rc11-rc13 并入基础房间牌堆一起随机抽，
+     天守阁可能是基础房间卡，也可能是扩展大名卡；13 张牌一局不重复。 */
+  const daimyoIds = new Set();
+  let baseR6 = 0, extR6 = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const dg = E.newGame({ playerCount: 2, expansion: 'matcha', seed });
+    const dc = dg.castle.rooms.find((r) => r.def.id === 'r6').card;
+    daimyoIds.add(dc && dc.id);
+    const poolIds = [dc.id].concat(dg.castle.deck.map((c) => c.id));
+    ok(poolIds.length === 13 && new Set(poolIds).size === 13, `茶道大名卡：seed ${seed} 房间牌堆 13 张不重复`);
+    ok(['rc11', 'rc12', 'rc13'].every((id) => poolIds.includes(id)), `茶道大名卡：seed ${seed} 三张扩展大名卡都在混合牌堆中`);
+    ok(dc && (dc.picks || []).length === 3, `茶道大名卡：${dc && dc.id} 有三个可选效果`);
+    if (dc && ['rc11', 'rc12', 'rc13'].includes(dc.id)) extR6++; else baseR6++;
+  }
+  ok(baseR6 > 0 && extR6 > 0, `茶道大名卡：天守阁既有基础卡也有扩展大名卡（基础 ${baseR6} / 扩展 ${extR6}）`);
+  ok(daimyoIds.size > 1, '茶道大名卡：不同 seed 天守阁结果不同');
+
+  /* 蓝帘免家纹：W02 / CB-01 这类“免支付”的蓝帘不能仍扣 1 家纹。 */
+  const fb = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 221 });
+  finishDraft(fb);
+  const fp = E.currentPlayer(fb);
+  fp.seals = 3;
+  fb.matcha.decks.calligraphy = [D.MATCHA.cardDefs.find((c) => c.id === 'cal-01')];
+  fb.matcha.decks.flower = [D.MATCHA.cardDefs.find((c) => c.id === 'flo-01')];
+  fb.pending = { kind: 'choose', playerId: fp.id, options: [{ id: 0, effects: [{ op: 'outskirtCurtain', curtain: 'blue', n: 1, free: true }] }] };
+  E.apply(fb, { type: 'choose', optionId: 0 });
+  ok(fb.pending && fb.pending.kind === 'cardPick', '蓝帘免家纹：打开书法/花道顶牌选择');
+  const fbOpts = fb.pending && fb.pending.options || [];
+  ok(fbOpts.length > 0 && fbOpts.every((o) => /免家纹/.test(o.label)), '蓝帘免家纹：选项文案标明免家纹');
+  if (fbOpts.length) {
+    E.apply(fb, { type: 'choose', optionId: 0 });
+    ok(fp.seals === 3, `蓝帘免家纹：不扣家纹（剩余 ${fp.seals}）`);
+  }
+
+  /* 两次园丁奖励：cy-06 从庭院场上 layer a（园丁卡左）实际摆放的卡中任选，
+     不再固定读取 g13-g15；第一次挂起“任选资源”时第二次不能丢。
+     把场上三张左侧卡固定为 g13/g14/g15，验证两次选择和结算链。 */
+  const gg = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 222 });
+  finishDraft(gg);
+  const gp = E.currentPlayer(gg);
+  const fieldA = gg.courtyard.slots.filter((s) => s.layer === 'a');
+  const defA = (id) => D.COURTYARD_CARDS.find((c) => c.id === id);
+  fieldA[0].card = defA('g13');
+  fieldA[1].card = defA('g14');
+  if (fieldA[2]) fieldA[2].card = defA('g15');
+  gg.pending = { kind: 'choose', playerId: gp.id, options: [{ id: 0, effects: [{ op: 'gardenGain', n: 2 }] }] };
+  E.apply(gg, { type: 'choose', optionId: 0 });
+  const gFirst = E.legalCommands(gg).find((c) => c.type === 'choose' && /睡莲奖励/.test(c.label));
+  ok(!!gFirst, '两次园丁奖励：从场上园丁卡左组任选');
+  if (gFirst) {
+    E.apply(gg, gFirst);
+    for (let i = 0; i < 4 && gg.pending && gg.pending.kind === 'gainAny'; i++) {
+      const rc = E.legalCommands(gg).find((c) => c.type === 'choose');
+      if (!rc) break;
+      E.apply(gg, rc);
+    }
+    const gSecond = E.legalCommands(gg).find((c) => c.type === 'choose' && /3茶筅/.test(c.label));
+    ok(!!gSecond, '两次园丁奖励：第一次挂起选资源后，第二次仍可继续选');
+    if (gSecond) E.apply(gg, gSecond);
+    ok(gp.res.chasen >= 3, '两次园丁奖励：第二次奖励实际结算');
+  }
 
   /* 茶园放骰 → 艺妓行动 A：付 2 钱入场 */
   finishDraft(sg);
@@ -1012,6 +1191,7 @@ section('茶道扩展 · 基础接入');
   const ot = E.legalCommands(og).find((c) => c.type === 'takeDie');
   if (ot) {
     E.apply(og, ot);
+    if (og.inHand && og.inHand.die) og.inHand.die.value = 5; // 茶屋工位固定 5 点，避免新牌序把首颗骰变成 2 点
     for (let i = 0; i < 10 && og.pending; i++) {
       const c = E.legalCommands(og).find((x) => x.type === 'choose'); if (!c) break; E.apply(og, c);
     }

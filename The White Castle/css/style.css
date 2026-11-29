@@ -332,7 +332,7 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .bwrap.matcha .path-spot, .bwrap.matcha .pond-geisha {
   width: 1.6cqw; height: 1.6cqw; border-radius: 50%;
   background: radial-gradient(circle, rgba(255,244,210,.18), rgba(255,244,210,.01));
-  border: .08cqw dashed rgba(255, 231, 166, .45);
+  border: 0;
 }
 .bwrap.matcha .house-room {
   /* 茶屋每条房间带原图约 440×38px，对应 16.9×1.5cqw；label 靠右，艺妓放左侧 */
@@ -435,11 +435,21 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 
 /* 同格里叠多颗骰子（3–4 人局一个位置可放 2 颗）
    默认横排：水井这类不限骰数的位置仍然横着排开，不会被堆成很高。
-   .stacked：房间 / 墙外 / 扩展骰位（最多 2 颗）改为向上叠放，后放的骰子压在前一颗上面。 */
+   .stacked：房间 / 墙外 / 扩展骰位（最多 2 颗）改为叠放：
+   第一颗在格子正中心；第二颗只错开骰子自身尺寸的 2%，不再像以前抬到 55%。 */
 .dice-stack { display: flex; gap: .17cqw; align-items: center; justify-content: center; }
 .dice-stack.stacked { position: relative; display: block; width: var(--die); height: var(--die); }
-.dice-stack.stacked .die { position: absolute; left: 50%; bottom: 0; transform: translateX(-50%); }
-.dice-stack.stacked .die:nth-child(2) { bottom: calc(var(--die) * .55); z-index: 2; }
+.dice-stack.stacked .die {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  bottom: auto;
+  transform: translate(-50%, -50%);
+}
+.dice-stack.stacked .die:nth-child(2) {
+  transform: translate(calc(-50% + 2%), calc(-50% - 2%));
+  z-index: 2;
+}
 
 
 /* ═══ 07 放骰高亮 + 黑色高亮块 ═══════════════════════════════════════
@@ -848,6 +858,8 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
 .pmatcha .pex-btn[data-exchange="seal2coin"] { left: 59.5%; width: 40.5%; }
 .pmatcha .pex-btn[data-exchange="seal2res"]::before,
 .pmatcha .pex-btn[data-exchange="seal2coin"]::before { content: none; }
+/* 茶道个人面板：家臣/园丁/武士/领地艺妓的人形标记统一 50% 透明 */
+.pmatcha .pworker-dot { opacity: .5; }
 .pmatcha .plantern-strip {
   /* 与基础个人版图同尺寸：18 / 26 / 5.2 cqw */
   --lan-w: 18cqw;

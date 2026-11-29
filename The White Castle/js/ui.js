@@ -117,10 +117,15 @@
   function renderStatus(g) {
     const p = g.phase === 'play' || g.phase === 'roundEnd' ? E.currentPlayer(g) : null;
     const phaseName = { draft: '开局选卡', play: '对局', roundEnd: '轮末结算', gameEnd: '终局' }[g.phase];
+    const actionTotal = g.config && g.config.expansion === 'matcha' ? 4 : 3;
+    const actionNo = p && g.phase === 'play'
+      ? Math.min(((g.turnsTaken && g.turnsTaken[p.id]) || 0) + 1, actionTotal)
+      : 0;
     let hint = '';
       if (g.phase === 'play' && p && !p.isAI) hint = g.inHand ? `手中 ${g.inHand.die.value} 点骰：点击版图发光处放置（黑标签写的就是能拿到的效果）` : '点击桥上的骰子（左端＝最小骰，取走时先结算个人领地灯笼区）';
     $('#status').innerHTML = `
       <span class="pill">第 <b>${g.round}</b> / ${D.SETUP.rounds} 轮</span>
+      ${g.phase === 'play' ? `<span class="pill">本轮行动 <b>${actionNo}</b> / ${actionTotal} 次</span>` : ''}
       <span class="pill">${phaseName}</span>
       ${p ? `<span class="pill turn">行动：<b>${esc(p.name)}</b></span>` : ''}
       <span class="hintline">${esc(hint)}</span>`;
@@ -221,14 +226,14 @@
           : x.loc === 'pond' ? '池塘' : x.loc === 'house' ? `茶屋第${(x.room || 0) + 1}间` : '艺妓';
       const at = (xy, inner, cls) => `<div class="mslot ${cls || ''}" style="left:${pct(xy[0])};top:${pct(xy[1])}">${inner}</div>`;
       const ghere = (loc, side, step, room) => gs.filter((o) => o.x.loc === loc && (side == null || o.x.side === side) && (step == null || o.x.step === step) && (room == null || o.x.room === room)).map(gtoken).join('');
-      /* 茶园 / 城郊骰位：用发布版标准骰尺寸（.die 3.9cqw），不再套小骰 sm */
+      /* 茶园 / 城郊骰位：尺寸跟主版图统一（.die.sm），只做中心叠放 */
       M.teaFields.forEach((s, i) => {
         ext += hotSlot('teafield:' + i, X.teaFields[i], 'matcha-slot tea-field',
-          `<div class="dice-stack stacked">${diceRow(s, '')}</div>`);
+          `<div class="dice-stack stacked">${diceRow(s, 'sm')}</div>`);
       });
       M.outskirts.forEach((s, i) => {
         ext += hotSlot('outskirt:' + i, X.outskirts[i], 'matcha-slot outskirt-slot',
-          `<div class="dice-stack stacked">${diceRow(s, '')}</div>`);
+          `<div class="dice-stack stacked">${diceRow(s, 'sm')}</div>`);
       });
       /* 睡莲：按实际抽到的奖励图渲染 */
       M.lily.forEach((t, i) => {
@@ -477,7 +482,7 @@
          ★ 2026-11-20 按用户要求：按钮不再写文字，只保留不透明边框，按钮内部透明。 */
       const exchangeHud = showExchange ? `<div class="pexchange-hud" style="left:${pct(A.exchangeHud[0])};top:${pct(A.exchangeHud[1])};width:${pct(A.exchangeHud[2])};height:${pct(A.exchangeHud[3])}">
         <div class="pseal-ex">
-          <button class="pex-btn" data-exchange="seal2res" ${canRes ? '' : 'disabled'} title="2 家纹换 1 个自选资源" aria-label="2 家纹换 1 个自选资源"></button>
+          <button class="pex-btn" data-exchange="seal2res" ${canRes ? '' : 'disabled'} title="${isMatcha ? '2 家纹换 1 个资源或茶筅' : '2 家纹换 1 个自选资源'}" aria-label="${isMatcha ? '2 家纹换 1 个资源或茶筅' : '2 家纹换 1 个自选资源'}"></button>
           <button class="pex-btn" data-exchange="seal2coin" ${canCoin ? '' : 'disabled'} title="1 家纹换 1 钱" aria-label="1 家纹换 1 钱"></button>
         </div>
       </div>` : '';
@@ -629,7 +634,7 @@
     const canUndo = allCmds.some((c) => c.type === 'undo');
     const canRewind = !!(E.canUndoTurn && E.canUndoTurn(g));
     /* 弹窗标题也按「条件 + 效果」写，不写地点名 */
-    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动', geishaMenu: '艺妓行动：入场 / 前进 / 结束', geishaPick: '艺妓行动：选择前进效果', pondAction: '池畔：睡莲奖励 / 仪式板', cardPick: '茶道牌：选择书法或花道', outskirtAction: '茶屋工位：上排＝书法蓝/花道黄；下排＝书法黄/花道蓝，顺序自选，不拿牌' }[pd.kind] || '选择';
+    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', paySeal: '支付家纹：选择是否支付', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动', geishaMenu: '艺妓行动：入场 / 前进 / 结束', geishaPick: '艺妓行动：选择前进效果', pondAction: '池畔：睡莲奖励 / 仪式板', cardPick: '茶道牌：选择书法或花道', outskirtAction: '茶屋工位：上排＝书法蓝/花道黄；下排＝书法黄/花道蓝，顺序自选，不拿牌' }[pd.kind] || '选择';
     /* 任选 N 资源会连着弹 N 次；把「还需几个」写进标题，避免看起来像同一张卡没反应。 */
     const title = pd.title || (pd.kind === 'gainAny'
       ? `${pd.draft ? '开局选卡：' : ''}选择资源${pd.n > 1 ? `（还需 ${pd.n} 个）` : '（还需 1 个）'}`

@@ -20,10 +20,11 @@
 
    实测强度（2 人局；2026-11 重测：取骰-落点联合估值、家纹兑换、水井惩罚、
    影响力进度、墙外/领地偏好）：
-     单档自走平均分  ：easy 33.5 / normal 40.8 / hard 41.8（12 局，默认参数）
-                       normal 调成零抖动后约 46 分；hard 约 44–48 分。
-      单局最高分目前约 74 分，普通 60 分是可达的单局高分、不是每局平均；
-      困难 100 分在现有 3 轮 × 9 次行动的计分下没有观察到，需另调回合/计分规则。
+     基础局单档自走平均分：easy 33.5 / normal 40.8 / hard 41.8（12 局，默认参数）
+     茶道扩展 2 人 16 局（目标：普通 80 / 困难 120；作为单局目标而非平均）：
+       normal 约 53.2（峰值 90）/ hard 约 52.9（峰值 101）；
+       2026-11-28 调参后普通峰值超过 80，困难峰值到 101、仍不到 120；
+       扩展目标已写入 PRESET.targetScore，当前 AI 仍在继续调优，不能宣称已稳定达到。
    复现命令：node test/ai-match.js 8 hard normal / node test/ai-bench.js 8 2
 
    关键实现细节（踩过的坑）：
@@ -54,16 +55,16 @@ window.WCAI = (function () {
   const PRESET = {
     /* easy：★ 2026-10 按用户要求，直接换成「普通」那套逻辑（不再纯随机）。
        和 normal 完全一致，区别只在界面上给人一个「简单」的心理档位。 */
-    easy:   { chain: 2, jitter: 2.0, opp: 0.00, randomPick: 0.00, ply2: 0, lite: 1, well: 0, exchange: false },
-    normal: { chain: 8, jitter: 0.0, opp: 0.00, randomPick: 0.00, ply2: 0, lite: 0, well: 10, exchange: true, wallBias: 6, domainBias: 5 },
-    hard:   { chain: 8, jitter: 0.0, opp: 0.75, randomPick: 0.00, ply2: 0, lite: 0, well: 12, exchange: true, wallBias: 8, domainBias: 6 }
+    easy:   { chain: 2, jitter: 2.0, opp: 0.00, randomPick: 0.00, ply2: 0, lite: 1, well: 0, exchange: false, targetScore: 80 },
+    normal: { chain: 8, jitter: 0.0, opp: 0.00, randomPick: 0.00, ply2: 0, lite: 0, well: 10, exchange: true, wallBias: 6, domainBias: 5, targetScore: 80 },
+    hard:   { chain: 8, jitter: 0.0, opp: 0.75, randomPick: 0.00, ply2: 0, lite: 0, well: 12, exchange: true, wallBias: 8, domainBias: 6, targetScore: 120 }
   };
 
   /* ── 估值权重（想调 AI 性格就改这里，数值越大越看重这一项）──
      lite 档位决定用哪几项：
        lite 2 = 只看总分（旧 easy，已不用）
-       lite 1 = 总分 + 钱纹（easy / normal）
-       lite 0 = 全量（hard） */
+       lite 1 = 总分 + 钱纹（easy）
+       lite 0 = 全量（normal / hard） */
   const W = {
     total: 10,        // 终局分（scoreBreakdown.total）的倍数，主项
     coins: 1.2,       // 1 钱值多少
@@ -76,7 +77,12 @@ window.WCAI = (function () {
     gardener: 1.5,    // 已派出的园丁（普通档默认与 pieces 同权）
     gardenPot: 3.0,  // 庭院卡可拿性（食物还能派园丁）
     inflGap: 1.2,     // 影响力「离下一个检查点还差几格」
-    time: 3.5         // 影响力离下一档终局分的进度（6/11/15 档）
+    time: 3.5,        // 影响力离下一档终局分的进度（6/11/15 档）
+    chasen: 0.9,      // 茶筅：艺妓前进的燃料，终局也按资源阶梯计分
+    geisha: 0.8,      // 艺妓位置潜力（入口/茶道/池畔，不含已在茶屋的终局分）
+    ceremony: 1.2,    // 个人仪式板的持续价值
+    teaHouse: 1.0,    // 茶屋房间的成员乘算潜力
+    matchaSlot: 0.5   // 茶园/茶屋工位落点偏好（只做轻微偏向，避免为了触发而浪费回合）
   };
 
   /* 困难档：用户 2026-11-19 反馈「庭院权重过高」。
@@ -91,6 +97,21 @@ window.WCAI = (function () {
   /* 困难档在「选人行动」时再给一点方向：少选园丁，多选武士/家臣。
      只影响 pending 选项的排序，不改变普通档。 */
   PRESET.hard.actionBias = { gardener: -4, samurai: 4, retainer: 4 };
+  /* 茶道扩展的普通档：只覆盖扩展局的权重，基础局继续用上面的 W。
+     2026-11-28 2 人 16 局基准：普通平均 53.2（峰值 90）；
+     比调参前略升，且不影响基础局。 */
+  PRESET.normal.matcha = {
+    weights: Object.assign({}, W, { total: 12 })
+  };
+  /* 茶道扩展的困难档：茶屋终局按成员数乘算，园丁不能像基础局那样被压到底；
+     同时把对手压制权重降一点，优先把自己的分打高（用户目标 120）。
+     2026-11-28 2 人 16 局基准：困难平均 52.9（峰值 101）。 */
+  PRESET.hard.matcha = {
+    weights: Object.assign({}, W, {
+      gardenPot: 3.0, gardener: 1.5, samurai: 3.6, clan: 3.0
+    }),
+    opp: 0.4
+  };
 
   /* 稳定伪随机：同一局面同一候选 → 同一抖动 */
   function hash01(s) {
@@ -99,6 +120,39 @@ window.WCAI = (function () {
     return ((x >>> 0) % 10000) / 10000;
   }
   const jitter = (g, cmd, i) => hash01(JSON.stringify(cmd) + '|' + (g.round || 0) + '|' + (g.turnIdx || 0) + '|' + i);
+
+  /* 茶道扩展的中间态：艺妓离茶屋/池畔还有多远、茶筅存量和仪式板。
+     终局分已经算进 b.total；这里只补「还没变成分」的潜力。 */
+  function matchaPotential(g, p) {
+    let v = 0;
+    for (const x of (p.geishas || [])) {
+      if (!x) continue;
+      if (x.loc === 'domain') v += 0.6;
+      else if (x.loc === 'entrance') v += 1.0;
+      else if (x.loc === 'path') v += x.step === 1 ? 1.5 : 0.9;
+    }
+    if (p.personalCeremony) v += 1.0;
+    return v;
+  }
+
+  /* 茶屋房间潜力：已在 path step2 的艺妓下一步可能进房间；
+     房间终局分 = 对应成员数 × 2。按可进房间的最高成员数给一点信用。 */
+  function teaHousePotential(g, p) {
+    if (!g.matcha || !g.matcha.teaHouse) return 0;
+    const member = {
+      gardener: (p.gardeners || []).length,
+      samurai: (p.samuraiTiles || []).length,
+      retainer: (p.retainers || []).length || p.clan.gate
+    };
+    let best = 0;
+    for (const r of (g.matcha.teaHouse.rooms || [])) best = Math.max(best, (member[r.type] || 0) * 2);
+    let v = 0;
+    for (const x of (p.geishas || [])) {
+      if (x && x.loc === 'path' && x.step === 2) v += best * 0.5;
+      else if (x && x.loc === 'entrance') v += best * 0.2;
+    }
+    return v;
+  }
 
   /* ── 估值 ────────────────────────────────────────────────
      终局分（scoreBreakdown.total）是主项，其余是「中间态塑形」：
@@ -120,6 +174,14 @@ window.WCAI = (function () {
 
     /* 资源：距下一阶梯的接近度（total 只算「已到档」，这里奖励补短板） */
     v += resProgress(p) * w.resProg;
+
+    /* 茶道扩展：茶筅是艺妓前进的燃料，同时也会按资源阶梯计终局分。
+       艺妓位置/茶屋房间/仪式板只补未来潜力，避免与 b.geishaPts 重复。 */
+    if (g.config && g.config.expansion === 'matcha') {
+      v += (p.res.chasen || 0) * w.chasen;
+      v += matchaPotential(g, p) * w.geisha;
+      v += teaHousePotential(g, p) * w.teaHouse;
+    }
 
     /* 灯笼区：图标越多，左端骰每回合结算越厚，是长期引擎 */
     v += lanternValue(p) * w.lantern;
@@ -152,7 +214,7 @@ window.WCAI = (function () {
   function resProgress(p) {
     const tiers = (D.SCORING && D.SCORING.resTiers) || [];
     let v = 0;
-    for (const r of ['iron', 'food', 'pearl']) {
+    for (const r of ['iron', 'food', 'pearl', 'chasen']) {
       const cur = p.res[r] || 0;
       let got = false;
       for (const [th, pts] of tiers) {
@@ -238,6 +300,8 @@ window.WCAI = (function () {
       if (cmd.slot === 'well') b -= (P.well || 0);
       else if (cmd.slot.indexOf('wall:') === 0) b += (P.wallBias || 3);
       else if (cmd.slot.indexOf('domain:') === 0) b += (P.domainBias || 3);
+      else if (cmd.slot.indexOf('teafield:') === 0 || cmd.slot.indexOf('outskirt:') === 0)
+        b += (P.matchaSlot != null ? P.matchaSlot : 3);
     }
     return b;
   }
@@ -320,7 +384,10 @@ window.WCAI = (function () {
        方便做「困难 vs 普通」的对战测试），否则用全局 g.config.difficulty。 */
     const perSeat = g.config && g.config.aiDifficulty;
     const difficulty = (perSeat && perSeat[pid]) || (g.config && g.config.difficulty) || 'normal';
-    const P = PRESET[difficulty] || PRESET.normal;
+    const baseP = PRESET[difficulty] || PRESET.normal;
+    const P = (baseP.matcha && g.config && g.config.expansion === 'matcha')
+      ? Object.assign({}, baseP, baseP.matcha)
+      : baseP;
     /* 家纹兑换默认不进候选；普通/困难允许在资源正好补上关键行动时主动兑换。 */
     const list = raw.filter((c) => c.type !== 'exchange' || P.exchange);
     if (!list.length) return null;
