@@ -253,7 +253,22 @@ section('领地队列 · 奖励格按已派人数');
   p.pools.gardener = 5; ok(label('black').includes('+1铁'), `园丁已派 0 → +1铁（${label('black')}）`);
   p.pools.gardener = 0; ok(label('black').includes('+4铁') && label('black').includes('灯笼'), `园丁已派 5 → +4铁+灯笼+2钱（${label('black')}）`);
   p.pools.samurai = 5;  ok(label('white').includes('+1珍珠'), `武士已派 0 → +1珍珠（${label('white')}）`);
-  p.pools.samurai = 0;  ok(label('white').includes('+4珍珠') && label('white').includes('灯笼'), `武士已派 5 → +4珍珠+1家纹+灯笼（${label('white')}）`);
+  p.pools.samurai = 0;  ok(label('white').includes('+5珍珠') && label('white').includes('+1家纹') && label('white').includes('灯笼'), `武士已派 5 → +5珍珠+1家纹+灯笼（${label('white')}）`);
+}
+
+/* ── 4b3. 个人行动对照表：第 n 格含 n-1 及更早各格 ───────── */
+section('个人行动对照表 · 累计奖励');
+{
+  const g = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 42 });
+  finishDraft(g);
+  const p = E.currentPlayer(g);
+  p.domain.actionCard = null;
+  p.pools.clan = 3;                    // 已派 2 人 → 第 3 格
+  g.inHand = { die: { id: 'qtab', color: 'coral', value: 6, owner: p.id }, bridge: 'coral', side: 'right', lantern: false };
+  const c = E.legalCommands(g).find((x) => x.type === 'placeDie' && x.slot === 'domain:coral');
+  ok(c && c.label.includes('+2食物') && c.label.includes('+1茶筅'), `扩展珊瑚第 3 格 = 本格 + 前两格（${c ? c.label : '无'}）`);
+  ok(D.QUEUE_STRIPS.matcha.coral.rewards[3].some((e) => e.op === 'gain' && e.what === 'seals' && e.n === 1), '扩展珊瑚第 4 格按 Excel 是 1 家纹');
+  ok(D.QUEUE_STRIPS.matcha.green.rewards[5].some((e) => e.op === 'gain' && e.what === 'seals' && e.n === 1), '扩展绿线第 6 格按 Excel 是 1 家纹');
 }
 
 /* ── 4c. 桥面骰子：端点取骰，剩下的骰子朝被取端补位滑动 ── */
@@ -1037,8 +1052,30 @@ section('茶道扩展 · 基础接入');
     gp.inHand = { die: gd, bridge: 'green', side: 'left', lantern: false };
     const gc = E.legalCommands(gp).find((c) => c.type === 'placeDie' && c.slot === 'domain:green');
     ok(!!gc, '绿线 5 点存在个人领地落点');
-    ok(gc && /铁/.test(gc.label) && /食物/.test(gc.label) && /珍珠/.test(gc.label), `绿线 5 点预览取第 5 格（${gc ? gc.label : '无'}）`);
+    ok(gc && gc.label.includes('+3茶筅') && gc.label.includes('+2钱') && gc.label.includes('任选'), `绿线 5 点预览按 Excel 累计第 1–5 格（${gc ? gc.label : '无'}）`);
   }
+
+  /* 仪式板 cy-03「两次房间卡浅色」：浅色只列主板房间卡，不列扩展大名卡 */
+  {
+    const gc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 207 });
+    finishDraft(gc);
+    const p = E.currentPlayer(gc);
+    const baseCard = D.ROOM_CARDS.find((c) => !c.matchaOnly && c.id === 'rc1');
+    const daimyoCard = D.ROOM_CARDS.find((c) => c.matchaOnly && c.id === 'rc11');
+    gc.castle.rooms.forEach((r) => { r.card = null; });
+    gc.castle.rooms.find((r) => r.def.id === 'r1').card = Object.assign({}, baseCard, { uid: 'test-base' });
+    gc.castle.rooms.find((r) => r.def.id === 'r6').card = Object.assign({}, daimyoCard, { uid: 'test-daimyo' });
+    gc.pending = {
+      kind: 'choose', playerId: p.id, title: '测试浅色',
+      options: [{ id: 0, label: '测试', effects: [{ op: 'castle', shade: 'light', n: 1 }] }], rest: []
+    };
+    E.apply(gc, { type: 'choose', optionId: 0 });
+    const opts = (gc.pending && gc.pending.options) || [];
+    ok(gc.pending && gc.pending.kind === 'castle', '浅色效果进入房间卡选择');
+    ok(opts.length === 1 && opts[0].id === 'r1:light', `浅色只列 1 张主板房间卡（实际 ${opts.map((o) => o.id).join('/') || '无'}）`);
+    ok(opts.length === 1 && /红扇/.test(opts[0].label) && !/睡莲/.test(opts[0].label), '浅色没有把扩展大名卡的睡莲效果列进来');
+  }
+
 
   /* 完整茶道 setup：扩展状态、仪式板、睡莲、牌堆、艺妓、个人仪式板 */
   ok(D.START_ACTION_CARDS.length === 8, 'starting-action总表：4 种各 2 张 = 8 张');

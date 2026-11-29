@@ -334,7 +334,7 @@ window.WCData = (function () {
     { id: 'dm5', name: '黑田孝高', effect: [{ op: 'fan', kind: 'gold', n: 1 }, { op: 'fan', kind: 'red', n: 1 }] }
   ];
 
-  /* ── 个人领地队列（读自领地版图照片）
+  /* ── 个人领地队列（读自领地版图照片 + 2026-11-29 用户修改后的 Excel 对照表）
      每条 = 1 骰位（印刷值 base）+ 6 格奖励条 strip + 骰位旁金扇 fan；
      ★ 三条行＝三种基础资源的「资源带」：coral 食物 / black 铁 / white 珍珠
        （看版图：三条行开头的图标分别是饭碗、铁锭、珍珠贝）。
@@ -345,72 +345,116 @@ window.WCData = (function () {
          black（黑骰）＝行动卡效果2 + 园丁已派数对应的铁格
          white（白骰）＝行动卡效果3 + 武士已派数对应的珍珠格
        pool 字段就是「这一行用哪个池子来数」。
+     ★ 2026-11-29：QUEUE_CELLS 是《个人行动效果对照表.xlsx》里每一格
+       「新增」的奖励；buildQueueStrips 会把第 1 格加到第 n 格，
+       所以触发第 n 格时，n-1 格（以及更早各格）的奖励也一并结算。
+       基础/扩展两套都按用户改好的表格重写。
      ★ 放骰后执行的「家族行动」不在这里，而是由【行动卡上的人】决定，
        见 engine.js 的 domainCardEffects()。 */
-  const QUEUE_STRIPS = {
+  const QUEUE_META = {
+    coral: { lane: 'food', laneName: '食物', pool: 'clan' },
+    black: { lane: 'iron', laneName: '铁', pool: 'gardener' },
+    white: { lane: 'pearl', laneName: '珍珠', pool: 'samurai' },
+    green: { lane: 'chasen', laneName: '茶筅', pool: 'none' }
+  };
+  const QUEUE_CELLS = {
     base: {
-      coral: { lane: 'food', laneName: '食物', pool: 'clan', base: 6, rewards: [
+      coral: [
         [{ op: 'gain', what: 'food', n: 1 }],
-        [{ op: 'gain', what: 'food', n: 2 }],
-        [{ op: 'gain', what: 'food', n: 3 }],
-        [{ op: 'gain', what: 'food', n: 3 }, { op: 'gain', what: 'coins', n: 2 }],
-        [{ op: 'gain', what: 'food', n: 4 }, { op: 'gain', what: 'coins', n: 2 }],
-        [{ op: 'gain', what: 'food', n: 4 }, { op: 'gain', what: 'coins', n: 2 }, { op: 'gain', what: 'seals', n: 1 }]
-      ] },
-      black: { lane: 'iron', laneName: '铁', pool: 'gardener', base: 6, rewards: [
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'gain', what: 'coins', n: 2 }],
+        [{ op: 'gain', what: 'food', n: 1 }],
+        [{ op: 'gain', what: 'seals', n: 1 }]
+      ],
+      black: [
         [{ op: 'gain', what: 'iron', n: 1 }],
-        [{ op: 'gain', what: 'iron', n: 2 }],
-        [{ op: 'gain', what: 'iron', n: 3 }],
-        [{ op: 'gain', what: 'iron', n: 3 }, { op: 'lantern' }],
-        [{ op: 'gain', what: 'iron', n: 4 }, { op: 'lantern' }],
-        [{ op: 'gain', what: 'iron', n: 4 }, { op: 'lantern' }, { op: 'gain', what: 'coins', n: 2 }]
-      ] },
-      white: { lane: 'pearl', laneName: '珍珠', pool: 'samurai', base: 6, rewards: [
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'lantern' }],
+        [{ op: 'gain', what: 'iron', n: 1 }],
+        [{ op: 'gain', what: 'coins', n: 2 }]
+      ],
+      white: [
         [{ op: 'gain', what: 'pearl', n: 1 }],
         [{ op: 'gain', what: 'pearl', n: 2 }],
-        [{ op: 'gain', what: 'pearl', n: 3 }],
-        [{ op: 'gain', what: 'pearl', n: 3 }, { op: 'gain', what: 'seals', n: 1 }],
-        [{ op: 'gain', what: 'pearl', n: 4 }, { op: 'gain', what: 'seals', n: 1 }],
-        [{ op: 'gain', what: 'pearl', n: 4 }, { op: 'gain', what: 'seals', n: 1 }, { op: 'lantern' }]
-      ] }
+        [{ op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'gain', what: 'seals', n: 1 }],
+        [{ op: 'gain', what: 'pearl', n: 1 }],
+        [{ op: 'lantern' }]
+      ]
     },
     /* 茶道扩展：新版个人领地板（4 条资源线，印刷奖励与基础板不同）。
        前三条线仍按「已派人数 0–5」取格；绿线没有对应成员池，
        按骰值取印刷格（1–6），骰值 3 另触发 3 茶筅特殊奖励。 */
     matcha: {
-      coral: { lane: 'food', laneName: '食物', pool: 'clan', base: 6, rewards: [
+      coral: [
         [{ op: 'gain', what: 'food', n: 1 }],
         [{ op: 'gain', what: 'food', n: 1 }],
         [{ op: 'gain', what: 'chasen', n: 1 }],
-        [{ op: 'vp', n: 1 }],
+        [{ op: 'gain', what: 'seals', n: 1 }],
         [{ op: 'gain', what: 'food', n: 1 }],
         [{ op: 'fan', kind: 'red', n: 1 }]
-      ] },
-      black: { lane: 'iron', laneName: '铁', pool: 'gardener', base: 6, rewards: [
+      ],
+      black: [
         [{ op: 'gain', what: 'iron', n: 1 }],
         [{ op: 'gain', what: 'iron', n: 1 }],
         [{ op: 'gain', what: 'chasen', n: 1 }],
         [{ op: 'fan', kind: 'red', n: 1 }],
         [{ op: 'gain', what: 'iron', n: 1 }],
         [{ op: 'time', n: 1 }]
-      ] },
-      white: { lane: 'pearl', laneName: '珍珠', pool: 'samurai', base: 6, rewards: [
+      ],
+      white: [
         [{ op: 'gain', what: 'pearl', n: 1 }],
         [{ op: 'gain', what: 'pearl', n: 1 }],
         [{ op: 'gain', what: 'chasen', n: 1 }],
         [{ op: 'time', n: 1 }],
         [{ op: 'gain', what: 'pearl', n: 1 }],
         [{ op: 'gain', what: 'coins', n: 2 }]
-      ] },
-      green: { lane: 'chasen', laneName: '茶筅', pool: 'none', base: 6, rewards: [
+      ],
+      green: [
         [{ op: 'gain', what: 'chasen', n: 1 }],
         [{ op: 'gain', what: 'chasen', n: 1 }],
         [{ op: 'gain', what: 'chasen', n: 1 }],
         [{ op: 'gain', what: 'coins', n: 2 }],
-        [{ op: 'gain', what: 'iron', n: 1 }, { op: 'gain', what: 'food', n: 1 }, { op: 'gain', what: 'pearl', n: 1 }],
-        [{ op: 'vp', n: 1 }]
-      ] }
+        [{ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 }],
+        [{ op: 'gain', what: 'seals', n: 1 }]
+      ]
     }
+  };
+  function queueEffectKey(e) {
+    return [e && e.op, e && e.what, e && e.kind, e && e.curtain,
+      e && Array.isArray(e.pool) ? e.pool.join('+') : ''].join('|');
+  }
+  function appendQueueEffect(list, e) {
+    const copy = Object.assign({}, e);
+    if (Array.isArray(e.pool)) copy.pool = e.pool.slice();
+    const same = list.find((x) => queueEffectKey(x) === queueEffectKey(copy)
+      && Number.isFinite(x.n) && Number.isFinite(copy.n));
+    if (same) same.n += copy.n;
+    else list.push(copy);
+  }
+  function cumulativeQueueRewards(cells) {
+    const acc = [];
+    return cells.map((cell) => {
+      cell.forEach((e) => appendQueueEffect(acc, e));
+      return acc.map((e) => {
+        const copy = Object.assign({}, e);
+        if (Array.isArray(e.pool)) copy.pool = e.pool.slice();
+        return copy;
+      });
+    });
+  }
+  function buildQueueStrips(cells) {
+    const out = {};
+    for (const key of Object.keys(cells)) {
+      out[key] = Object.assign({ base: 6, rewards: cumulativeQueueRewards(cells[key]) }, QUEUE_META[key]);
+    }
+    return out;
+  }
+  const QUEUE_STRIPS = {
+    base: buildQueueStrips(QUEUE_CELLS.base),
+    matcha: buildQueueStrips(QUEUE_CELLS.matcha)
   };
 
   /* ── 主版图区域 ─────────────────────────────────────────
@@ -690,8 +734,9 @@ window.WCData = (function () {
          绿骰右侧的个人仪式板在板外右侧，不放行动卡。 */
       card: [93.25, 36.6],
       hud: [64.0, 76.0],
-      /* 灯笼区：卡片竖向中心对齐资源 0 行；尺寸与基础个人版图一致 */
-      lantern: [50.4, 72.4],
+      /* 灯笼区：卡片竖向中心对齐资源 0 行；尺寸与基础个人版图一致
+         2026-11-29 按用户微调：灯笼区卡整体下移 0.5%。 */
+      lantern: [50.4, 72.9],
       /* 左侧四条波浪资源轨，x 为轨心；food/iron/pearl/chasen 从 0 到 7。
          y 按 1800×1357 原图数字 0–7 的字形中心重新量，不再用等距估算。 */
       resX: { food: 7.28, iron: 16.08, pearl: 24.89, chasen: 33.69 },
@@ -703,8 +748,9 @@ window.WCData = (function () {
       crests: [[7.7, 8.2], [14.7, 21.0], [22.7, 8.2], [28.9, 21.0], [37.1, 8.2]],
       /* 家纹正下方两条绿色兑换提示条（2 纹→资源 / 1 纹→钱） */
       exchangeHud: [0.72, 29.1, 38.7, 6.7],
-      /* 钱 HUD：按用户要求左移20%、下移1%，直径与家纹一致（扩展家纹 9cqw） */
-      moneyHud: [58.0, 4.5, 9.0]
+      /* 钱 HUD：2026-11-29 按用户要求再左移 10%、下移 2%：
+         从 [58.0, 4.5] → [48.0, 6.5]，直径仍与扩展家纹一致（9cqw） */
+      moneyHud: [48.0, 6.5, 9.0]
     },
     /* 扩展条内部坐标（0–100，相对实际网页图 board-matcha-ext-web.jpg，2600×477）。
        左段水池/绿桥；中段入口+茶屋；右段城郊、书法/花道牌堆、茶园。
@@ -736,8 +782,9 @@ window.WCData = (function () {
         /* 黄面仪式板压在各房间带右侧的竖框内（x≈1385px，中心 55%） */
         ceremony: [ { x: 53, y: 28 }, { x: 53, y: 57 }, { x: 53, y: 85 } ]
       },
-      /* 书法＝紫色书卷垫，花道＝绿色纹样垫，牌堆落在垫子中央 */
-      decks: { calligraphy: [65.4, 49.3], flower: [74.8, 49.3] }
+      /* 书法＝紫色书卷垫，花道＝绿色纹样垫，牌堆落在垫子中央
+         2026-11-29 按用户微调：书法上移 1%；花道左移 1% 且上移 1%。 */
+      decks: { calligraphy: [65.4, 48.3], flower: [73.8, 48.3] }
     },
     /* 艺妓不占棋盘印刷格；5 枚放在个人板上方天空的空白带，按从左到右顺序离场。 */
     supplyGeisha: [ [52.0, 9.5], [57.2, 9.5], [62.4, 9.5], [67.6, 9.5], [72.8, 9.5] ],

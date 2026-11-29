@@ -658,8 +658,12 @@ window.WCEngine = (function () {
           opts.push({ id: r.def.id + ':' + c, label: `${D.DIE_COLORS[c].name}深色：${describeEffects(r.card.darkActions[c]) || '无奖励'}`, effects: r.card.darkActions[c] });
         }
       }
-      if (e.shade !== 'dark')
+      if (e.shade !== 'dark') {
+        /* 用户规则（2026-11-29）：仪式板「两次房间卡浅色」的 2 个浅色效果
+           只指主板图上的房间卡，不把扩展大名卡 rc11–rc13 算进来。 */
+        if (e.shade === 'light' && r.card.matchaOnly) continue;
         opts.push({ id: r.def.id + ':light', label: `浅色：${describeEffects(r.card.lightActions) || '无奖励'}`, effects: r.card.lightActions });
+      }
     }
     if (!opts.length) { pushLog(g, '城堡无可执行的卡牌行动', 'warn'); return false; }
     g.pending = { kind: 'castle', playerId: p.id, n: e.n || 1, color: e.color, shade: e.shade, options: opts };
