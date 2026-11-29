@@ -1055,25 +1055,34 @@ section('茶道扩展 · 基础接入');
     ok(gc && gc.label.includes('+3茶筅') && gc.label.includes('+2钱') && gc.label.includes('任选'), `绿线 5 点预览按 Excel 累计第 1–5 格（${gc ? gc.label : '无'}）`);
   }
 
-  /* 仪式板 cy-03「两次房间卡浅色」：浅色只列主板房间卡，不列扩展大名卡 */
+  /* 仪式板 cy-03「两次房间卡浅色」：浅色只列主板图地头层/使节层的城郊卡，不列天守阁大名卡 */
   {
     const gc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 207 });
     finishDraft(gc);
     const p = E.currentPlayer(gc);
-    const baseCard = D.ROOM_CARDS.find((c) => !c.matchaOnly && c.id === 'rc1');
     const daimyoCard = D.ROOM_CARDS.find((c) => c.matchaOnly && c.id === 'rc11');
+    const roomCard = {
+      id: 'test-room-a', name: '测试地头层卡', layer: 'a', dark: [true, false, false],
+      fx3: [[{ op: 'gain', what: 'iron', n: 1 }], [{ op: 'gain', what: 'food', n: 2 }], [{ op: 'gain', what: 'seals', n: 1 }]]
+    };
+    gc.outskirts.slots.forEach((s) => { s.card = null; });
+    gc.outskirts.slots[0].card = roomCard;
     gc.castle.rooms.forEach((r) => { r.card = null; });
-    gc.castle.rooms.find((r) => r.def.id === 'r1').card = Object.assign({}, baseCard, { uid: 'test-base' });
     gc.castle.rooms.find((r) => r.def.id === 'r6').card = Object.assign({}, daimyoCard, { uid: 'test-daimyo' });
     gc.pending = {
       kind: 'choose', playerId: p.id, title: '测试浅色',
-      options: [{ id: 0, label: '测试', effects: [{ op: 'castle', shade: 'light', n: 1 }] }], rest: []
+      options: [{ id: 0, label: '测试', effects: [{ op: 'castle', shade: 'light', n: 2 }] }], rest: []
     };
     E.apply(gc, { type: 'choose', optionId: 0 });
     const opts = (gc.pending && gc.pending.options) || [];
     ok(gc.pending && gc.pending.kind === 'castle', '浅色效果进入房间卡选择');
-    ok(opts.length === 1 && opts[0].id === 'r1:light', `浅色只列 1 张主板房间卡（实际 ${opts.map((o) => o.id).join('/') || '无'}）`);
-    ok(opts.length === 1 && /红扇/.test(opts[0].label) && !/睡莲/.test(opts[0].label), '浅色没有把扩展大名卡的睡莲效果列进来');
+    ok(opts.length === 2 && opts.every((o) => o.id.indexOf('a0:') === 0), `浅色只列地头层卡的两个浅色效果（实际 ${opts.map((o) => o.id).join('/') || '无'}）`);
+    ok(opts.every((o) => !/睡莲/.test(o.label)), '浅色没有把天守阁大名卡的睡莲效果列进来');
+    ok(gc.pending && gc.pending.n === 2 && gc.pending.title.includes('还需 2 次'), '两次浅色先进入第 1 次选择');
+    E.apply(gc, { type: 'choose', optionId: 0 });
+    ok(gc.pending && gc.pending.kind === 'castle' && gc.pending.n === 1 && gc.pending.title.includes('还需 1 次'), '第 1 次浅色后保留第 2 次选择');
+    E.apply(gc, { type: 'choose', optionId: 0 });
+    ok(!gc.pending, '两次房间卡浅色执行完毕');
   }
 
 

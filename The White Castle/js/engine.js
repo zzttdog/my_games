@@ -643,30 +643,33 @@ window.WCEngine = (function () {
     return ((c.fx3 && c.fx3[idx]) || []).slice();
   }
 
-  /* 城堡板块行动（任选房间执行深/浅色行动）—— 选项只写效果，不写卡名 */
+  /* 房间卡行动（任选主板图地头层/使节层卡片的深色/浅色效果）—— 选项只写效果，不写卡名。
+     用户口径（2026-11-29）：仪式板「两次房间卡浅色」指的是城堡里地头层三张、使节层两张
+     城郊卡上的浅色效果，不是天守阁的大名卡；因此这里直接从 g.outskirts.slots 取卡。 */
   function startCastle(g, p, e, _ctx) {
+    const shade = e.shade || 'any';
     const opts = [];
-    for (const r of g.castle.rooms) {
-      if (!r.card) continue;
-      /* 无骰子板块的房间（天守阁）：三种基础骰色的深色行动都可选 */
-      const colors = r.def.colorTiles.length
-        ? [...new Set(r.def.colorTiles.map((t) => t.color))]
-        : ['coral', 'black', 'white'];
-      if (e.shade !== 'light') {
-        for (const c of colors) {
-          if (e.color !== 'any' && e.color !== c) continue;
-          opts.push({ id: r.def.id + ':' + c, label: `${D.DIE_COLORS[c].name}深色：${describeEffects(r.card.darkActions[c]) || '无奖励'}`, effects: r.card.darkActions[c] });
-        }
-      }
-      if (e.shade !== 'dark') {
-        /* 用户规则（2026-11-29）：仪式板「两次房间卡浅色」的 2 个浅色效果
-           只指主板图上的房间卡，不把扩展大名卡 rc11–rc13 算进来。 */
-        if (e.shade === 'light' && r.card.matchaOnly) continue;
-        opts.push({ id: r.def.id + ':light', label: `浅色：${describeEffects(r.card.lightActions) || '无奖励'}`, effects: r.card.lightActions });
-      }
+    for (const s of g.outskirts.slots) {
+      const c = s.card;
+      if (!c) continue;
+      (c.fx3 || []).forEach((fx, i) => {
+        if (!fx || !fx.length) return;
+        const isDark = !!(c.dark && c.dark[i]);
+        if (shade === 'light' && isDark) return;
+        if (shade === 'dark' && !isDark) return;
+        opts.push({
+          id: `${s.layer}${s.idx}:${i}`,
+          label: `${isDark ? '深色' : '浅色'}：${describeEffects(fx) || '无奖励'}`,
+          effects: fx
+        });
+      });
     }
-    if (!opts.length) { pushLog(g, '城堡无可执行的卡牌行动', 'warn'); return false; }
-    g.pending = { kind: 'castle', playerId: p.id, n: e.n || 1, color: e.color, shade: e.shade, options: opts };
+    if (!opts.length) { pushLog(g, '房间卡无可执行的卡牌行动', 'warn'); return false; }
+    const n = e.n || 1;
+    const title = shade === 'light'
+      ? `选择房间卡浅色效果（还需 ${n} 次）`
+      : (shade === 'dark' ? '选择房间卡深色效果' : '选择房间卡效果');
+    g.pending = { kind: 'castle', playerId: p.id, n, color: e.color, shade, options: opts, title };
     return true;
   }
 
