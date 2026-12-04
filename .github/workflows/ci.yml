@@ -18,7 +18,7 @@ jobs:
         with:
           node-version: '20'
 
-      - name: 姬路城规则回归（436+ 断言）
+      - name: 姬路城规则回归（440+ 断言）
         run: node "The White Castle/test/run.js"
 
       - name: 撤销快照压缩回归
