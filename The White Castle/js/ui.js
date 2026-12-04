@@ -28,10 +28,12 @@
      hard 档最坏 233ms，以前在 UI 线程算完再固定等 320ms，连续 AI 回合会明显卡顿。
      Worker 加载同一份 data/engine/ai；只传状态 JSON（不含 snapshots）与合法命令。
      创建失败 / 报错 / file:// 下自动回退主线程，不改变任何规则。 */
-  let aiWorker = null, aiSeq = 0;
+  let aiWorker = null, aiSeq = 0, aiWorkerBroken = false;
   const aiPending = {};
   function aiChoose(g, cmds, cb) {
     if (!window.Worker || !cmds.length) { cb(null, 'no-worker'); return; }
+    /* 一旦 Worker 在慢网下 900ms 没起来，本局就固定走主线程，避免每个 AI 回合都白等 */
+    if (aiWorkerBroken) { cb(null, 'worker-slow'); return; }
     try {
       if (!aiWorker) {
         aiWorker = new Worker('js/ai-worker.js' + (ASSET_V ? '?v=' + encodeURIComponent(ASSET_V) : ''));
@@ -44,6 +46,7 @@
         };
         aiWorker.onerror = (e) => {
           try { console.warn('[AI Worker] 异常，回退主线程：', e && e.message); } catch (e2) {}
+          aiWorkerBroken = true;
           const ids = Object.keys(aiPending);
           ids.forEach((id) => { const fn = aiPending[id]; delete aiPending[id]; fn(null, 'worker-error'); });
           try { aiWorker.terminate(); } catch (e3) {}
@@ -63,6 +66,9 @@
       timer = setTimeout(() => {
         if (!aiPending[id]) return;
         delete aiPending[id];
+        aiWorkerBroken = true;
+        try { aiWorker.terminate(); } catch (e) {}
+        aiWorker = null;
         try { cb(A.chooseMove(g, cmds) || cmds[0], null); }
         catch (e) { cb(null, String((e && e.message) || e)); }
       }, 900);
@@ -71,6 +77,7 @@
       const state = JSON.stringify(g, (k, v) => (k === 'snapshots' || k === 'onUpdate') ? undefined : v);
       aiWorker.postMessage({ id: id, state: state, cmds: cmds });
     } catch (e) {
+      aiWorkerBroken = true;
       cb(null, String((e && e.message) || e));
     }
   }
