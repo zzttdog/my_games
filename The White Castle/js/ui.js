@@ -51,7 +51,22 @@
         };
       }
       const id = ++aiSeq;
-      aiPending[id] = cb;
+      /* 慢网下 Worker 的 importScripts 可能十几秒才完成；不能把整局 AI 卡住。
+         900ms 没回包就主线程算，Worker 晚到的结果直接丢弃。 */
+      let timer = null;
+      const done = (cmd, err) => {
+        if (!aiPending[id]) return;
+        if (timer) clearTimeout(timer);
+        delete aiPending[id];
+        cb(cmd, err);
+      };
+      timer = setTimeout(() => {
+        if (!aiPending[id]) return;
+        delete aiPending[id];
+        try { cb(A.chooseMove(g, cmds) || cmds[0], null); }
+        catch (e) { cb(null, String((e && e.message) || e)); }
+      }, 900);
+      aiPending[id] = done;
       /* snapshots 是 1MB+ 的撤销栈，AI 不需要；onUpdate 是函数，JSON 也要剔除 */
       const state = JSON.stringify(g, (k, v) => (k === 'snapshots' || k === 'onUpdate') ? undefined : v);
       aiWorker.postMessage({ id: id, state: state, cmds: cmds });
