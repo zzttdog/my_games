@@ -1055,6 +1055,28 @@ section('茶道扩展 · 基础接入');
     ok(gc && gc.label.includes('+3茶筅') && gc.label.includes('+2钱') && gc.label.includes('任选'), `绿线 5 点预览按 Excel 累计第 1–5 格（${gc ? gc.label : '无'}）`);
   }
 
+  /* 扩展二楼卡 ob13–ob15：下段必须落在 fx3[2]（r5 的 7 号格），深色 choose 真的要弹出来。
+     2026-12-05 修：ob13–15 原来把下段写在 fx3[1]，而引擎只执行 fx3[0]/fx3[2]，
+     表现为「卡面有深色效果、放骰后什么都不发生」。 */
+  {
+    const go = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 208 });
+    finishDraft(go);
+    const po = E.currentPlayer(go);
+    const ob15 = D.ART_CARDS_B.find((c) => c.id === 'ob15');
+    go.outskirts.slots[4].card = JSON.parse(JSON.stringify(ob15));
+    go.markers.cells[2] = 'red';
+    go.markers.cells[7] = 'black';
+    go.inHand = { die: { id: 'test-ob15', color: 'black', value: 5 }, bridge: 'black', side: 'left', lantern: false };
+    const cmd = E.legalCommands(go).find((c) => c.type === 'placeDie' && c.slot === 'room:r5');
+    ok(!!cmd, 'ob15：黑骰可放二楼右房间');
+    ok(cmd && /园丁|艺妓/.test(cmd.label), `ob15 落点预览显示深色 choose（${cmd ? cmd.label : '无'}）`);
+    E.apply(go, cmd);
+    ok(go.pending && go.pending.kind === 'choose' && go.pending.options.length === 2,
+      'ob15 深色段：弹出「艺妓行动 / 园丁行动」二选一');
+    const opts = (go.pending && go.pending.options || []).map((o) => o.label).join('|');
+    ok(/艺妓行动/.test(opts) && /园丁行动/.test(opts), `ob15 二选一文案正确（${opts}）`);
+  }
+
   /* 仪式板 cy-03「两次房间卡浅色」：浅色只列主板图地头层/使节层的城郊卡，不列天守阁大名卡 */
   {
     const gc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 207 });

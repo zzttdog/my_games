@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: 姬路城规则回归（436+ 断言）
+        run: node "The White Castle/test/run.js"
+
+      - name: 撤销快照压缩回归
+        run: node "The White Castle/test/undo-codec.js"
+
+      - name: 资源引用 / 首屏预算
+        run: node "The White Castle/test/assets.js"
+
+      - name: 自然和弦脚本语法检查
+        run: |
+          for f in Harmonies/js/*.js; do node --check "$f"; done
+
+      - name: 预加载清单必须与真实文件同步
+        run: |
+          python net/tools/gen-imglist.py
+          git diff --exit-code -- net/client/img-list.js
+
+      - name: 数据总表必须与 data.js 同步
+        run: |
+          node net/tools/gen-datatable.js
+          git diff --exit-code -I '^> 生成时间' -- "The White Castle/数据总表.md"
+
+      - name: 版本号一致性（index.html / play.html 共 13 处）
+        run: python net/tools/bump.py --check

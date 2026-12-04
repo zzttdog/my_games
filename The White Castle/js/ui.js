@@ -24,17 +24,53 @@
   };
   const fallbackAttr = (window.MGImg && MGImg.fallback) ? ' onerror="MGImg.fallback(this)"' : '';
 
+  /* ── AI Worker：把 chooseMove 挪出主线程 ─────────────────────
+     hard 档最坏 233ms，以前在 UI 线程算完再固定等 320ms，连续 AI 回合会明显卡顿。
+     Worker 加载同一份 data/engine/ai；只传状态 JSON（不含 snapshots）与合法命令。
+     创建失败 / 报错 / file:// 下自动回退主线程，不改变任何规则。 */
+  let aiWorker = null, aiSeq = 0;
+  const aiPending = {};
+  function aiChoose(g, cmds, cb) {
+    if (!window.Worker || !cmds.length) { cb(null, 'no-worker'); return; }
+    try {
+      if (!aiWorker) {
+        aiWorker = new Worker('js/ai-worker.js' + (ASSET_V ? '?v=' + encodeURIComponent(ASSET_V) : ''));
+        aiWorker.onmessage = (ev) => {
+          const d = ev.data || {};
+          const fn = aiPending[d.id];
+          if (!fn) return;
+          delete aiPending[d.id];
+          fn(d.cmd || null, d.error || null);
+        };
+        aiWorker.onerror = (e) => {
+          try { console.warn('[AI Worker] 异常，回退主线程：', e && e.message); } catch (e2) {}
+          const ids = Object.keys(aiPending);
+          ids.forEach((id) => { const fn = aiPending[id]; delete aiPending[id]; fn(null, 'worker-error'); });
+          try { aiWorker.terminate(); } catch (e3) {}
+          aiWorker = null;
+        };
+      }
+      const id = ++aiSeq;
+      aiPending[id] = cb;
+      /* snapshots 是 1MB+ 的撤销栈，AI 不需要；onUpdate 是函数，JSON 也要剔除 */
+      const state = JSON.stringify(g, (k, v) => (k === 'snapshots' || k === 'onUpdate') ? undefined : v);
+      aiWorker.postMessage({ id: id, state: state, cmds: cmds });
+    } catch (e) {
+      cb(null, String((e && e.message) || e));
+    }
+  }
+
   const S = { g: null, opts: { players: 2, seat: 0, diff: 'normal', expansion: 'base', order: 'random' }, cards: [] };
 
   /* ── 美术工具 ─────────────────────────────────────────── */
   /* 卡图裁切：castle-a/b 的配对图只取一半；房间卡只取上半（下半是灰色剪影装饰） */
   const POS = { left: 'left center', right: 'right center', top: 'top center' };
   const imgThumb = (file, cls, clip, tip) => file
-    ? `<img class="art-thumb file ${cls || ''}" src="assets/${assetSrc(file)}" alt=""${tip ? ` title="${esc(tip)}"` : ''}${fallbackAttr} style="object-fit:cover;object-position:${POS[clip] || 'center'}">`
+    ? `<img class="art-thumb file ${cls || ''}" src="assets/${assetSrc(file)}" alt="" decoding="async"${tip ? ` title="${esc(tip)}"` : ''}${fallbackAttr} style="object-fit:cover;object-position:${POS[clip] || 'center'}">`
     : '';
   /* 版图上的卡图：整张卡铺满卡位，中文信息只放在 title（悬浮）里 */
   const cardImg = (file, cls, tip) => file
-    ? `<img class="bcard ${cls || ''}" src="assets/${assetSrc(file)}" alt=""${tip ? ` title="${esc(tip)}"` : ''}${fallbackAttr}>`
+    ? `<img class="bcard ${cls || ''}" src="assets/${assetSrc(file)}" alt="" decoding="async"${tip ? ` title="${esc(tip)}"` : ''}${fallbackAttr}>`
     : `<span class="bcard noimg"${tip ? ` title="${esc(tip)}"` : ''}></span>`;
   const courtThumb = (card, tip) => card && card.imgFile ? cardImg(card.imgFile, '', tip) : `<span class="bcard noimg"${tip ? ` title="${esc(tip)}"` : ''}></span>`;
 
@@ -217,7 +253,7 @@
       for (const d of DK) {
         const n = (g.outskirts.decks[d.key] || []).length;
         base += '<div class="outdeck' + (n ? '' : ' empty') + '" style="left:' + pct(d.x / 100) + ';top:' + pct(d.y / 100) + '" title="' + d.label + '剩余城郊卡 ' + n + ' 张">' +
-          '<img src="assets/cards/cut/_backs/' + assetSrc(d.back) + '" alt=""' + fallbackAttr + '>' +
+          '<img src="assets/cards/cut/_backs/' + assetSrc(d.back) + '" alt="" decoding="async"' + fallbackAttr + '>' +
           '<b>' + n + '</b></div>';
       }
     }
@@ -254,11 +290,11 @@
         const name = ['crest-1', 'lantern-1', 'chasen-1', 'shell-1', 'coin-2', 'bird-1', 'fan-1', 'rice-1'][k - 1];
         const xy = X.pond.lilies[i] || X.pond.lilies[0];
         const src = `tea/tiles/water-lily/rewards/water-lily-reward-${String(k).padStart(2, '0')}-${name}.jpg`;
-        ext += at(xy, `<img class="m-tile lily" src="assets/${assetSrc(src)}" alt="" title="${esc(t.name)}"${fallbackAttr}>`, 'lily-slot');
+        ext += at(xy, `<img class="m-tile lily" src="assets/${assetSrc(src)}" alt="" decoding="async" title="${esc(t.name)}"${fallbackAttr}>`, 'lily-slot');
       });
       {
         const n = String((parseInt(String(M.pondCeremony.id).split('-')[1], 10) || 1)).padStart(2, '0');
-        ext += at(X.pond.ceremony, `<img class="m-tile ceremony blue" src="assets/${assetSrc(`tea/tiles/ceremony/blue/ceremony-blue-${n}.jpg`)}" alt="" title="池畔仪式板：${esc(M.pondCeremony.name)}"${fallbackAttr}>`, 'pond-ceremony');
+        ext += at(X.pond.ceremony, `<img class="m-tile ceremony blue" src="assets/${assetSrc(`tea/tiles/ceremony/blue/ceremony-blue-${n}.jpg`)}" alt="" decoding="async" title="池畔仪式板：${esc(M.pondCeremony.name)}"${fallbackAttr}>`, 'pond-ceremony');
       }
       /* 池塘在入口左侧；入口右侧依次是路壹、路贰、茶屋。 */
       ext += at(X.pond.geisha, ghere('pond'), 'pond-geisha');
@@ -271,14 +307,14 @@
         ext += at(xy, ghere('house', 'house', 0, i), 'house-room');
         const n = (parseInt(String(r.ceremony.id).split('-')[1], 10) || 1);
         const cerSrc = `tea/tiles/ceremony/yellow/ceremony-yellow-${String(n).padStart(2, '0')}.jpg`;
-        ext += at(cy, `<img class="m-tile ceremony yellow" src="assets/${assetSrc(cerSrc)}" alt="" title="茶屋仪式板：${esc(r.ceremony.name)}"${fallbackAttr}>`, 'house-ceremony');
+        ext += at(cy, `<img class="m-tile ceremony yellow" src="assets/${assetSrc(cerSrc)}" alt="" decoding="async" title="茶屋仪式板：${esc(r.ceremony.name)}"${fallbackAttr}>`, 'house-ceremony');
       });
       /* 两个牌堆：显示顶牌 + 剩余张数 */
       for (const [deck, xy] of Object.entries(X.decks)) {
         const pile = M.decks[deck] || [];
         const top = pile[pile.length - 1];
         ext += at(xy, top
-          ? `<div class="mdeck" title="${esc(top.name)}：剩余${pile.length}张"><img src="assets/${assetSrc(top.imgFile)}" alt=""${fallbackAttr}><b>${pile.length}</b></div>`
+          ? `<div class="mdeck" title="${esc(top.name)}：剩余${pile.length}张"><img src="assets/${assetSrc(top.imgFile)}" alt="" decoding="async"${fallbackAttr}><b>${pile.length}</b></div>`
           : `<div class="mdeck empty"><b>0</b></div>`, 'deck-slot');
       }
     }
@@ -292,7 +328,7 @@
           const m = (D.MARKERS || []).find((x) => x.id === mid);
           const pos = geo.mk[mi];
           if (!m || !pos) return;
-          base += `<div class="bslot mk-slot" style="left:${pct(pos[0])};top:${pct(pos[1])}"><img class="mkimg" src="assets/${assetSrc(m.img)}" alt=""${fallbackAttr} title="${esc(m.name)}"></div>`;
+          base += `<div class="bslot mk-slot" style="left:${pct(pos[0])};top:${pct(pos[1])}"><img class="mkimg" src="assets/${assetSrc(m.img)}" alt="" decoding="async"${fallbackAttr} title="${esc(m.name)}"></div>`;
         });
       }
       if (!geo.card) continue;
@@ -371,7 +407,7 @@
       const CUBE = { red: 'mk_a', black: 'mk_b', white: 'mk_c' };
       const put = (pos, mid, label) => {
         const m = byId(mid); if (!m || !pos) return;
-        base += `<div class="bslot mkcell" style="left:${pct(pos[0] / 100)};top:${pct(pos[1] / 100)}"><img class="mkimg" src="assets/${assetSrc(m.img)}" alt=""${fallbackAttr} title="${esc(label)}：${esc(m.name)}"></div>`;
+        base += `<div class="bslot mkcell" style="left:${pct(pos[0] / 100)};top:${pct(pos[1] / 100)}"><img class="mkimg" src="assets/${assetSrc(m.img)}" alt="" decoding="async"${fallbackAttr} title="${esc(label)}：${esc(m.name)}"></div>`;
       };
       const MC = D.MARKER_CELLS;
       for (const n of Object.keys(MC.nums)) put(MC.nums[n], CUBE[g.markers.cells[n]], '格 ' + n);
@@ -379,17 +415,28 @@
       for (const k of Object.keys(MC.extras)) put(MC.extras[k], g.markers.extras[k], '格 ' + k);
     }
 
-    const extHtml = isMatcha
-      ? `<div class="bwrap matcha" style="aspect-ratio:${D.BOARD_EXT_ART.ratio}">
-           <img class="bimg" src="assets/${assetSrc(D.BOARD_EXT_ART.img)}" alt="茶道扩展版图"${fallbackAttr}>
-           <div class="blabel">茶道扩展版图</div>${ext}
-         </div>`
-      : '';
-    $('#board').innerHTML =
-      `<div class="bwrap" style="aspect-ratio:${B.ratio}">
-         <img class="bimg" src="assets/${assetSrc(B.img)}" alt="基础版图"${fallbackAttr}>
-         <div class="blabel">基础版图</div>${base}
-       </div>${extHtml}`;
+    /* ★ 版图底图只建一次：以前每次动作都把 .bwrap + 2.7MB 底图整块 innerHTML 重建，
+       浏览器要重新解码底图和大卡图；现在只换叠层 .boverlay，底图 <img> 保持不动。 */
+    const boardEl = $('#board');
+    const shellKey = isMatcha ? 'matcha' : 'base';
+    if (boardEl.dataset.shell !== shellKey) {
+      boardEl.innerHTML =
+        `<div class="bwrap" style="aspect-ratio:${B.ratio}">
+           <img class="bimg" src="assets/${assetSrc(B.img)}" alt="基础版图" decoding="async" fetchpriority="high"${fallbackAttr}>
+           <div class="blabel">基础版图</div>
+           <div class="boverlay" id="boBase"></div>
+         </div>` +
+        (isMatcha
+          ? `<div class="bwrap matcha" style="aspect-ratio:${D.BOARD_EXT_ART.ratio}">
+               <img class="bimg" src="assets/${assetSrc(D.BOARD_EXT_ART.img)}" alt="茶道扩展版图" decoding="async"${fallbackAttr}>
+               <div class="blabel">茶道扩展版图</div>
+               <div class="boverlay" id="boExt"></div>
+             </div>`
+          : '');
+      boardEl.dataset.shell = shellKey;
+    }
+    $('#boBase').innerHTML = base;
+    if (isMatcha) $('#boExt').innerHTML = ext;
   }
 
   /* ── 玩家面板＝个人领地图 ─────────────────────────────── */
@@ -488,7 +535,7 @@
         const cerNo = parseInt(String(p.personalCeremony.id).replace(/^cb-/, ''), 10) || 1;
         const cerImg = `tea/tiles/ceremony/blue/ceremony-blue-${String(cerNo).padStart(2, '0')}.jpg`;
         const cerTip = `个人仪式板：${p.personalCeremony.name}｜${E.describeEffects(p.personalCeremony.fx || []) || '无效果'}`;
-        ceremonyTile = `<img class="pceremony-tile" src="assets/${assetSrc(cerImg)}" alt="" title="${esc(cerTip)}"${fallbackAttr}>`;
+        ceremonyTile = `<img class="pceremony-tile" src="assets/${assetSrc(cerImg)}" alt="" decoding="async" title="${esc(cerTip)}"${fallbackAttr}>`;
       }
 
       const showExchange = !p.isAI;
@@ -534,7 +581,7 @@
              其他卡 → backFile（卡背图，灯笼区显示的是卡背不是正面） */
         const src = c.isDecree ? (c.imgFile || '') : (c.backFile || c.imgFile || '');
         const face = src
-          ? '<img src="assets/' + assetSrc(src) + '" alt=""' + fallbackAttr + '>'
+          ? '<img src="assets/' + assetSrc(src) + '" alt="" decoding="async"' + fallbackAttr + '>'
           : '<span class="plantern-glyph">' + esc(c.glyph || String(c.name || c.id || '?').slice(0, 1)) + '</span>';
         return '<div class="plantern' + (c.isDecree ? ' is-decree' : '') + '" title="' + esc(tip) + '">' + face + '</div>';
       }).join('');
@@ -599,7 +646,7 @@
       return `<div class="pcard ${p.id === cur ? 'active' : ''}" style="--pc:${p.color.hex}">
         <div class="pboard${isMatcha && ceremonyTile ? ' pmatcha-board' : ''}">
           <div class="pwrap${isMatcha ? ' pmatcha' : ''}" style="aspect-ratio:${A.ratio}">
-            <img class="pimg" src="assets/${assetSrc(A.img)}" alt="个人领地"${fallbackAttr}>
+            <img class="pimg" src="assets/${assetSrc(A.img)}" alt="个人领地" decoding="async"${fallbackAttr}>
             ${resCubes}${workerDots}${sealTokens}${geishaTokens}${qdice}${cardHtml}${domSlots}
             ${lanCards ? `<div class="plantern-strip" style="left:${pct(LANT[0])};top:${pct(LANT[1])};${isMatcha ? 'right:auto;width:max-content;' : 'right:1.2%'}">${lanCards}</div>` : ''}
             ${exchangeHud}${moneyHud}
@@ -760,24 +807,32 @@
     const actor = g.pending ? g.players[g.pending.playerId] : (g.phase === 'play' ? E.currentPlayer(g) : null);
     if (!actor) return;
     driving = true;
+    /* 只留 40ms 让渲染先落一帧；计算本身在 Worker 里，不再固定等 320ms */
     setTimeout(() => {
-      driving = false;
-      try {
-        const cmds = E.legalCommands(g).filter((c) => c.type !== 'undo');
-        if (cmds.length) {
-          const cmd = A.chooseMove(g, cmds) || cmds[0];
-          E.apply(g, cmd);
+      if (S.g !== g) { driving = false; return; }
+      const cmds = E.legalCommands(g).filter((c) => c.type !== 'undo');
+      if (!cmds.length) { driving = false; return; }
+      const finish = (cmd, err) => {
+        if (S.g !== g) { driving = false; return; }
+        if (!cmd || err) {
+          try { cmd = A.chooseMove(g, cmds) || cmds[0]; }
+          catch (e) {
+            console.error('[AI] 计算异常，改用首个合法命令兜底：', (e && e.stack) || e);
+            cmd = cmds[0];
+          }
         }
-      } catch (e) {
-        console.error('[AI] 走子异常，改用首个合法命令兜底：', (e && e.stack) || e);
-        try {
-          const cmds = E.legalCommands(g).filter((c) => c.type !== 'undo');
-          if (cmds.length) E.apply(g, cmds[0]);
-        } catch (e2) { console.error('[AI] 兜底仍失败', e2); }
-      } finally {
-        render(); drive();
-      }
-    }, 320);
+        try { E.apply(g, cmd); }
+        catch (e) {
+          console.error('[AI] 走子异常，改用首个合法命令兜底：', (e && e.stack) || e);
+          try { E.apply(g, cmds[0]); } catch (e2) { console.error('[AI] 兜底仍失败', e2); }
+        } finally {
+          driving = false;
+          render();
+          drive();
+        }
+      };
+      aiChoose(g, cmds, finish);
+    }, 40);
   }
 
   /* ── 全局点击 ─────────────────────────────────────────── */

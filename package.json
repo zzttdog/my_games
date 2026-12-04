@@ -4,6 +4,11 @@
   "private": true,
   "description": "Harmonies 与姬路城（含茶道扩）双游戏联机对战服务",
   "scripts": {
-    "start": "node net/server/server.js"
+    "start": "node net/server/server.js",
+    "test": "node \"The White Castle/test/run.js\" && node \"The White Castle/test/undo-codec.js\" && node \"The White Castle/test/assets.js\"",
+    "test:castle": "node \"The White Castle/test/run.js\"",
+    "test:assets": "node \"The White Castle/test/assets.js\"",
+    "bump": "python net/tools/bump.py",
+    "bump:check": "python net/tools/bump.py --check"
   }
 }

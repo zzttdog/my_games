@@ -19,3 +19,13 @@ net/replays/
 .DS_Store
 Thumbs.db
 *.log
+
+# 开发参考素材：本地保留，不参与 Pages 部署（运行时图片清单已排除）
+The White Castle/assets/tea/raw/
+The White Castle/assets/tea/29-extension-panorama.jpg
+The White Castle/assets/tea/60-box-contents.jpg
+The White Castle/assets/tea/扩展卡整理核对表.xlsx
+The White Castle/assets/cards/整理/raw-start-resources.jpg
+
+# 本地临时导出
+**/_online_board_*.webp

@@ -127,10 +127,18 @@ CB = GAMES['castle']['dir']
 CP = CB + '/'
 all_c = [served_rel(CB, p) for p in rel_files(os.path.join(CB, 'assets'), CP, skip_fullsize=True)]
 c_ess, c_rest = [], []
+TEA_REF = ('assets/tea/29-extension-panorama.jpg', 'assets/tea/60-box-contents.jpg',
+           'assets/tea/cards/整理/raw-start-resources.jpg')
 for p in all_c:
     q = orig_rel(p)
+    # 开发参考素材（截图原图/盒照/全景图）不参与预加载，也不该进线上包
+    if q.startswith('assets/tea/raw/') or q in TEA_REF:
+        continue
+    # 茶道扩展只在选扩展时用到：放后台补齐，不占基础局首屏
+    if q.startswith('assets/tea/'):
+        c_rest.append(p)
     # 郊外卡数量最多、且开局后陆续才翻出，放后台补齐
-    if '/cut/outskirt-a/' in q or '/cut/outskirt-b/' in q:
+    elif '/cut/outskirt-a/' in q or '/cut/outskirt-b/' in q:
         c_rest.append(p)
     else:
         c_ess.append(p)

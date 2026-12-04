@@ -262,6 +262,12 @@ button:disabled { opacity: 0.35; cursor: not-allowed; }
   object-fit: fill;
 }
 
+/* 动态叠层：底图常驻，每次渲染只替换这一层（避免反复解码 2.7MB 底图） */
+.boverlay {
+  position: absolute;
+  inset: 0;
+}
+
 /* 左上角「基础版图」小字 */
 .blabel {
   position: absolute;

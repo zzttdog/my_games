@@ -132,7 +132,13 @@
       var raw = localStorage.getItem(UNDO_KEY);
       if (!raw) return null;
       var d = JSON.parse(raw);
-      if (!d || d.saveId !== saveId || !Array.isArray(d.snaps)) return null;
+      if (!d || d.saveId !== saveId) return null;
+      /* v1：首条完整 + 后续 JSON 差量（undo-codec.js）。旧存档仍是 snaps 数组。 */
+      if (d.undoVersion === 1 && window.MGUndoCodec) {
+        var u = window.MGUndoCodec.unpack(d);
+        return { snaps: u.snaps, turnStartIdx: u.turnStartIdx };
+      }
+      if (!Array.isArray(d.snaps)) return null;
       var snaps = d.snaps.filter(function (x) { return typeof x === 'string'; });
       return { snaps: snaps, turnStartIdx: Math.max(0, Number(d.turnStartIdx) || 0) };
     } catch (e) { return null; }
@@ -143,11 +149,20 @@
       try { localStorage.removeItem(UNDO_KEY); } catch (e) {}
       return;
     }
-    var payload = JSON.stringify({
-      saveId: saveId,
-      snaps: tail.snaps,
-      turnStartIdx: Math.max(0, Number(tail.turnStartIdx) || 0)
-    });
+    var payload;
+    if (window.MGUndoCodec) {
+      var packed = window.MGUndoCodec.pack(tail.snaps, tail.turnStartIdx);
+      payload = JSON.stringify({
+        saveId: saveId, undoVersion: 1,
+        base: packed.base, patches: packed.patches, turnStartIdx: packed.turnStartIdx
+      });
+    } else {
+      payload = JSON.stringify({
+        saveId: saveId,
+        snaps: tail.snaps,
+        turnStartIdx: Math.max(0, Number(tail.turnStartIdx) || 0)
+      });
+    }
     try { localStorage.setItem(UNDO_KEY, payload); return; } catch (e) {
       /* 配额不够时退成「只保最后一步」：刷新后仍能撤销刚点的那一下。 */
       try {
@@ -157,7 +172,10 @@
         o.snapshots = [];
         last = JSON.stringify(o);
         localStorage.removeItem(UNDO_KEY);
-        localStorage.setItem(UNDO_KEY, JSON.stringify({ saveId: saveId, snaps: [last], turnStartIdx: 1 }));
+        var one = window.MGUndoCodec
+          ? { saveId: saveId, undoVersion: 1, base: last, patches: [], turnStartIdx: 0 }
+          : { saveId: saveId, snaps: [last], turnStartIdx: 0 };
+        localStorage.setItem(UNDO_KEY, JSON.stringify(one));
       } catch (e2) {
         try { console.warn('[存档] 撤销历史写入失败：' + (e && e.message)); } catch (e3) {}
       }

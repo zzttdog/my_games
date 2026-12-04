@@ -2296,7 +2296,10 @@ window.WCEngine = (function () {
         case 'well': return `水井行动×${e.n}`;
         case 'outskirtCurtain': return `${e.curtain === 'blue' ? '蓝' : '黄'}帘行动`;
         case 'outskirtBoth': return '城郊卡黄帘+蓝帘';
-        case 'choose': return '任选其一';
+        case 'choose': {
+          const os = (e.options || []).map((o) => describeEffects(o, ' + ')).filter(Boolean);
+          return os.length ? `任选其一（${os.join(' 或 ')}）` : '任选其一';
+        }
         default: return e.op;
       }
     }).join(sep || ' | ');

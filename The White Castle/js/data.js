@@ -195,14 +195,15 @@ window.WCData = (function () {
     { id: 'oa18', name: '茶道城郊一楼03', layer: 'a', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-a-3.jpg', backFile: 'cards/cut/outskirt-a/back.jpg', yellow: [], blue: [],
       fx3: [[{ op: 'geishaAction' }, { op: 'gain', what: 'seals', n: -1 }], [{ op: 'gain', what: 'chasen', n: 1 }, { op: 'gainAny', n: 1 }], [{ op: 'lily', n: 1 }]], dark: [true, false, false], back: [{ op: 'gain', what: 'coins', n: 1 }] }
   );
-  /* 茶道扩展·城堡二楼 3 张（两段卡，上/下 → fx3[0/1]，第三列留空） */
+  /* 茶道扩展·城堡二楼 3 张（两段卡：上段→fx3[0]、下段→fx3[2]，与基础二楼卡一致；
+     引擎按房间格 1/2→0、6/7→2 取段，写在 fx3[1] 的效果永远取不到） */
   ART_CARDS_B.push(
     { id: 'ob13', name: '茶道城郊二楼01', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-1.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
-      fx3: [[{ op: 'gain', what: 'chasen', n: 1 }, { op: 'lantern' }], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'samurai' }]] }], []], dark: [false, true, false], back: [{ op: 'fan', kind: 'red', n: 1 }] },
+      fx3: [[{ op: 'gain', what: 'chasen', n: 1 }, { op: 'lantern' }], [], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'samurai' }]] }]], dark: [false, false, true], back: [{ op: 'fan', kind: 'red', n: 1 }] },
     { id: 'ob14', name: '茶道城郊二楼02', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-2.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
-      fx3: [[{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'retainer' }]] }], [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'chasen', n: 2 }], []], dark: [true, false, false], back: [{ op: 'fan', kind: 'red', n: 1 }] },
+      fx3: [[{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'retainer' }]] }], [], [{ op: 'gain', what: 'seals', n: 1 }, { op: 'gain', what: 'chasen', n: 2 }]], dark: [true, false, false], back: [{ op: 'fan', kind: 'red', n: 1 }] },
     { id: 'ob15', name: '茶道城郊二楼03', layer: 'b', minPlayers: 2, matchaOnly: true, imgFile: 'tea/cards/整理/outskirt-b-3.jpg', backFile: 'cards/cut/outskirt-b/back.jpg', yellow: [], blue: [],
-      fx3: [[{ op: 'fan', kind: 'red', n: 2 }, { op: 'gain', what: 'chasen', n: 2 }], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'gardener' }]] }], []], dark: [false, true, false], back: [{ op: 'fan', kind: 'red', n: 1 }] }
+      fx3: [[{ op: 'fan', kind: 'red', n: 2 }, { op: 'gain', what: 'chasen', n: 2 }], [], [{ op: 'choose', options: [[{ op: 'geishaAction' }], [{ op: 'action', kind: 'gardener' }]] }]], dark: [false, false, true], back: [{ op: 'fan', kind: 'red', n: 1 }] }
   );
   const COURTYARD_CARDS = [
     { id: 'g1', name: '庭院a01', layer: 'a', food: 2, reward: [{ op: 'gain', what: 'seals', n: 2 }], end: 3, imgFile: 'cards/cut/castle-a/castle-a-01.jpg', backFile: 'cards/cut/_backs/back-castle-a.png', },
@@ -780,11 +781,12 @@ window.WCData = (function () {
            从上到下：room 0＝园丁，room 1＝武士，room 2＝家臣。 */
         rooms: [ { x: 45, y: 34 }, { x: 45, y: 63 }, { x: 45, y: 91 } ],
         /* 黄面仪式板压在各房间带右侧的竖框内（x≈1385px，中心 55%） */
-        ceremony: [ { x: 53, y: 28 }, { x: 53, y: 57 }, { x: 53, y: 85 } ]
+        ceremony: [ { x: 54, y: 26 }, { x: 54, y: 55 }, { x: 54, y: 83 } ]
       },
       /* 书法＝紫色书卷垫，花道＝绿色纹样垫，牌堆落在垫子中央
          2026-11-29 按用户微调：书法上移 1%；花道左移 1% 且上移 1%。 */
-      decks: { calligraphy: [65.4, 48.3], flower: [73.8, 48.3] }
+      /* 2026-12-05：书法右移 0.5%、花道左移 0.5%（仪式板另见 teaHouse.ceremony） */
+      decks: { calligraphy: [65.9, 48.3], flower: [73.3, 48.3] }
     },
     /* 艺妓不占棋盘印刷格；5 枚放在个人板上方天空的空白带，按从左到右顺序离场。 */
     supplyGeisha: [ [52.0, 9.5], [57.2, 9.5], [62.4, 9.5], [67.6, 9.5], [72.8, 9.5] ],
