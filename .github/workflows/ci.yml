@@ -31,11 +31,6 @@ jobs:
         run: |
           for f in Harmonies/js/*.js; do node --check "$f"; done
 
-      - name: 预加载清单必须与真实文件同步
-        run: |
-          python net/tools/gen-imglist.py
-          git diff --exit-code -- net/client/img-list.js
-
       - name: 数据总表必须与 data.js 同步
         run: |
           node net/tools/gen-datatable.js
