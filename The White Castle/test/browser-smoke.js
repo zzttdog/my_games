@@ -3,8 +3,8 @@
    检查：页面无 JS 异常 / 无 404、版图底图只建一次、AI Worker 能连续走子、
    书法/花道/仪式板坐标按最新配置渲染。 */
 'use strict';
-const BASE = 'http://127.0.0.1:9222';
-const URL = 'http://127.0.0.1:8765/The%20White%20Castle/index.html?game=castle';
+const BASE = process.env.SMOKE_CDP || 'http://127.0.0.1:9222';
+const URL = process.env.SMOKE_URL || 'http://127.0.0.1:8765/The%20White%20Castle/index.html?game=castle';
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

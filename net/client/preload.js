@@ -196,5 +196,12 @@
   }
 
   update(true);
-  pump();
+  /* 等 DOM 解析完（body 里的 data/engine/ui 脚本已下载执行）再发图片请求。
+     之前在这里同步 pump()，6 张图会先占满连接，慢网下反而把后面的游戏脚本堵住，
+     页面一直停在 readyState=interactive、版图迟迟不出来。 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', pump, { once: true });
+  } else {
+    pump();
+  }
 })();
