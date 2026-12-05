@@ -45,7 +45,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   await send('Page.enable'); await send('Runtime.enable'); await send('Network.enable');
   await send('Page.navigate', { url: URL });
   for (let i = 0; i < 60 && !loaded; i++) await sleep(200);
-  await sleep(2500);
+  await sleep(+(process.env.SMOKE_WAIT || 2500));
 
   await evalJs(`(() => {
     const E = window.WCEngine;
@@ -67,7 +67,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
     window.WCUI.setGame(g); window.WCUI.showGame(); window.WCUI.render(); window.WCUI.drive();
     return g.phase;
   })()`);
-  await sleep(3500);
+  await sleep(+(process.env.SMOKE_AFTER || 3500));
 
   const out = await evalJs(`(() => {
     const g = window.__testG;
@@ -83,6 +83,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       phase: g.phase,
       logLen: g.log.length,
       aiTurns: g.turnsTaken,
+      pending: g.pending && g.pending.kind,
+      inHand: !!g.inHand,
+      cur: (window.WCEngine.currentPlayer(g) || {}).name,
       shell: board.dataset.shell,
       imgs: board.querySelectorAll('img').length,
       cards: board.querySelectorAll('.bcard').length,
@@ -120,6 +123,7 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
       shell: document.querySelector('#board').dataset.shell,
       deckPos: fn('.deck-slot'),
       ceremonyPos: fn('.house-ceremony'),
+      housePos: fn('.house-room'),
       extChildren: document.querySelector('#boExt') ? document.querySelector('#boExt').children.length : -1
     };
   })()`);
@@ -152,7 +156,8 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   if (errors.length) console.log('JS errors:\n' + errors.slice(0, 10).join('\n'));
   if (warns.length) console.log('WARN:\n' + warns.slice(0, 10).join('\n'));
   const posOk = m.deckPos.join(',') === '65.9%/48.3%,73.3%/48.3%' &&
-    m.ceremonyPos.join(',') === '54%/26%,54%/55%,54%/83%';
+    m.ceremonyPos.join(',') === '53.5%/25%,53.5%/54%,53.5%/82%' &&
+    m.housePos.join(',') === '50%/34%,50%/63%,50%/91%';
   const ok = !errors.length && !net404.length && out.cards > 0 && out.loadedImgs > 20 && out.logLen > 3 &&
     (out.workerCreated > 0) && m.shell === 'matcha' && posOk && wr && wr.ok && out.imgKept;
   console.log('workerCreated=' + out.workerCreated + ' workerLoaded=' + workerLoaded + ' posOk=' + posOk);

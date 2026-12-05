@@ -302,7 +302,7 @@ window.WCEngine = (function () {
       case 'castle': return startCastle(g, p, e, ctx);
       case 'promote': return startPromote(g, p, e, ctx);
       case 'outskirtGain': return startOutskirtGain(g, p, e, ctx);
-      case 'trainingYellow': return startTrainYellow(g, p, e.n || 1, ctx);
+      case 'trainingYellow': return startTrainYellow(g, p, e.n || 1, ctx, e);
       case 'trainingBlue': return startTrainBlue(g, p, ctx);
       case 'gardenGain': return startGardenGain(g, p, e, ctx);
       case 'vp':
@@ -310,7 +310,7 @@ window.WCEngine = (function () {
         pushLog(g, `${p.name} +${e.n} 分`, 'act');
         return false;
       case 'geishaAction': return startGeishaAction(g, p, { rest: [] });
-      case 'geishaStepFree': return startGeishaMove(g, p, { steps: e.n || 1, free: true, rest: [] });
+      case 'geishaStepFree': return startGeishaMove(g, p, { steps: e.n || 1, free: true, pathOnly: !!e.pathOnly, rest: [] });
       case 'lily': return gainLily(g, p, e.n || 3);
       case 'well': {
         const fx = [];
@@ -648,10 +648,13 @@ window.WCEngine = (function () {
      城郊卡上的浅色效果，不是天守阁的大名卡；因此这里直接从 g.outskirts.slots 取卡。 */
   function startCastle(g, p, e, _ctx) {
     const shade = e.shade || 'any';
+    const usedCards = e.usedCards || [];
     const opts = [];
     for (const s of g.outskirts.slots) {
       const c = s.card;
       if (!c) continue;
+      /* cy-03「两张不同房间卡浅色」：同一张卡只能选一次，第二次必须换卡。 */
+      if (e.distinctCards && usedCards.includes(c.id)) continue;
       (c.fx3 || []).forEach((fx, i) => {
         if (!fx || !fx.length) return;
         const isDark = !!(c.dark && c.dark[i]);
@@ -659,7 +662,8 @@ window.WCEngine = (function () {
         if (shade === 'dark' && !isDark) return;
         opts.push({
           id: `${s.layer}${s.idx}:${i}`,
-          label: `${isDark ? '深色' : '浅色'}：${describeEffects(fx) || '无奖励'}`,
+          cardId: c.id,
+          label: `${c.name}｜${isDark ? '深色' : '浅色'}：${describeEffects(fx) || '无奖励'}`,
           effects: fx
         });
       });
@@ -669,7 +673,7 @@ window.WCEngine = (function () {
     const title = shade === 'light'
       ? `选择房间卡浅色效果（还需 ${n} 次）`
       : (shade === 'dark' ? '选择房间卡深色效果' : '选择房间卡效果');
-    g.pending = { kind: 'castle', playerId: p.id, n, color: e.color, shade, options: opts, title };
+    g.pending = { kind: 'castle', playerId: p.id, n, color: e.color, shade, options: opts, title, distinctCards: !!e.distinctCards, usedCards };
     return true;
   }
 
@@ -690,16 +694,20 @@ window.WCEngine = (function () {
   }
 
   /* 训练场黄/蓝面（经仪式板块触发）：只在该面朝上的板块里选 */
-  function startTrainYellow(g, p, n, _ctx) {
+  function startTrainYellow(g, p, n, _ctx, e) {
     if (!n) return false;
+    e = e || {};
+    const used = e.used || [];
     const opts = [];
     for (const a of g.training.areas) for (const t of a.tiles) {
       if (t.side !== 'yellow') continue;
+      /* cy-08「两张武士黄面」：两张必须来自不同板块。 */
+      if (e.distinct && used.includes(t.tile.id)) continue;
       const fx = trainingFx(t);
       opts.push({ id: t.tile.id, label: `黄面：${describeEffects(fx) || '无奖励'}`, effects: fx });
     }
     if (!opts.length) return false;
-    g.pending = { kind: 'trainYellow', playerId: p.id, n, options: opts };
+    g.pending = { kind: 'trainYellow', playerId: p.id, n, options: opts, used, distinct: !!e.distinct };
     return true;
   }
   function startTrainBlue(g, p, _ctx) {
@@ -840,6 +848,7 @@ window.WCEngine = (function () {
     const opts = [];
     for (const x of (p.geishas || [])) {
       if (!['entrance', 'path'].includes(x.loc)) continue;
+      if (e.pathOnly && x.loc !== 'path') continue;
       for (const d of geishaDestinations(g, p, x, e.steps)) {
         let effect;
         if (d.loc === 'path' && d.step === 1) effect = '执行黄帘并拿牌（随后选择书法/花道）';
@@ -881,6 +890,7 @@ window.WCEngine = (function () {
   }
   function startCardPick(g, p, e) {
     const opts = [];
+    const usedDecks = e.usedDecks || [];
     const curtainFx = (top, curtain) => {
       const fx = curtain === 'yellow' ? (top.yellow || []) : (top.blue || []);
       if (!e.free || curtain !== 'blue') return fx;
@@ -889,6 +899,7 @@ window.WCEngine = (function () {
       return fx.filter((x) => !(x.op === 'gain' && x.what === 'seals' && x.n < 0));
     };
     for (const deck of ['calligraphy', 'flower']) {
+      if (e.distinctDecks && usedDecks.includes(deck)) continue;
       const top = (g.matcha.decks[deck] || [])[g.matcha.decks[deck].length - 1];
       if (!top) continue;
       if (e.both) {
@@ -917,7 +928,7 @@ window.WCEngine = (function () {
       });
     }
     if (!opts.length) { runEffects(g, p, e.rest || [], e.ctx || null); return false; }
-    g.pending = { kind: 'cardPick', playerId: p.id, options: opts, take: !!e.take, free: !!e.free, both: !!e.both, curtain: e.curtain || 'yellow', n: e.n || 1, rest: e.rest || [], ctx: e.ctx || null };
+    g.pending = { kind: 'cardPick', playerId: p.id, options: opts, take: !!e.take, free: !!e.free, both: !!e.both, curtain: e.curtain || 'yellow', n: e.n || 1, rest: e.rest || [], ctx: e.ctx || null, distinctDecks: !!e.distinctDecks, usedDecks };
     return true;
   }
   /* 茶屋工位帘色映射：上排＝书法蓝 / 花道黄；下排＝书法黄 / 花道蓝。
@@ -955,7 +966,7 @@ window.WCEngine = (function () {
     return startOutskirtAction(g, p, list, rest, ctx, at);
   }
   function startMatchaCurtain(g, p, e, ctx) {
-    return startCardPick(g, p, { curtain: e.curtain || 'yellow', take: false, free: !!e.free, n: e.n || 1, rest: [], ctx });
+    return startCardPick(g, p, { curtain: e.curtain || 'yellow', take: false, free: !!e.free, n: e.n || 1, rest: [], ctx, distinctDecks: !!e.distinctDecks, usedDecks: e.usedDecks || [] });
   }
   function gainLily(g, p, n) {
     const eff = [];
@@ -1825,7 +1836,8 @@ window.WCEngine = (function () {
           }
         }
       }
-      runEffects(g, p, (opt.effects || []).concat(pd.n > 1 ? [{ op: 'outskirtCurtain', curtain: pd.curtain, n: pd.n - 1, free: pd.free }] : []), pd.ctx || null, pd.rest || []);
+      const usedDecks = (pd.usedDecks || []).concat(pd.distinctDecks && opt.deck ? [opt.deck] : []);
+      runEffects(g, p, (opt.effects || []).concat(pd.n > 1 ? [{ op: 'outskirtCurtain', curtain: pd.curtain, n: pd.n - 1, free: pd.free, distinctDecks: pd.distinctDecks, usedDecks }] : []), pd.ctx || null, pd.rest || []);
       return;
     }
 
@@ -1879,7 +1891,8 @@ window.WCEngine = (function () {
         runEffects(g, p, eff.concat(opt.cardEff || []), ctx, rest); break;
       }
       case 'castle': {
-        const more = pd.n - 1 > 0 ? [{ op: 'castle', color: pd.color, shade: pd.shade, n: pd.n - 1 }] : [];
+        const usedCards = (pd.usedCards || []).concat(pd.distinctCards && opt.cardId ? [opt.cardId] : []);
+        const more = pd.n - 1 > 0 ? [{ op: 'castle', color: pd.color, shade: pd.shade, n: pd.n - 1, distinctCards: pd.distinctCards, usedCards }] : [];
         runEffects(g, p, opt.effects.concat(more), ctx, rest);
         break;
       }
@@ -1890,7 +1903,8 @@ window.WCEngine = (function () {
         break;
       }
       case 'trainYellow': {
-        const more = pd.n - 1 > 0 ? [{ op: 'trainingYellow', n: pd.n - 1 }] : [];
+        const used = (pd.used || []).concat([opt.id]);
+        const more = pd.n - 1 > 0 ? [{ op: 'trainingYellow', n: pd.n - 1, distinct: pd.distinct, used }] : [];
         runEffects(g, p, opt.effects.concat(more), ctx, rest);
         break;
       }

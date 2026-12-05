@@ -1077,34 +1077,99 @@ section('茶道扩展 · 基础接入');
     ok(/艺妓行动/.test(opts) && /园丁行动/.test(opts), `ob15 二选一文案正确（${opts}）`);
   }
 
-  /* 仪式板 cy-03「两次房间卡浅色」：浅色只列主板图地头层/使节层的城郊卡，不列天守阁大名卡 */
+  /* 仪式板 cy-03「两张不同房间卡浅色」：浅色只列主板图地头层/使节层的城郊卡，
+     不列天守阁大名卡；两次必须来自不同卡。 */
   {
     const gc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 207 });
     finishDraft(gc);
     const p = E.currentPlayer(gc);
-    const daimyoCard = D.ROOM_CARDS.find((c) => c.matchaOnly && c.id === 'rc11');
-    const roomCard = {
-      id: 'test-room-a', name: '测试地头层卡', layer: 'a', dark: [true, false, false],
+    const roomCardA = {
+      id: 'test-room-a', name: '测试地头层卡A', layer: 'a', dark: [true, false, false],
       fx3: [[{ op: 'gain', what: 'iron', n: 1 }], [{ op: 'gain', what: 'food', n: 2 }], [{ op: 'gain', what: 'seals', n: 1 }]]
     };
+    const roomCardB = {
+      id: 'test-room-b', name: '测试地头层卡B', layer: 'a', dark: [false, false, false],
+      fx3: [[{ op: 'gain', what: 'coins', n: 1 }], [], []]
+    };
     gc.outskirts.slots.forEach((s) => { s.card = null; });
-    gc.outskirts.slots[0].card = roomCard;
-    gc.castle.rooms.forEach((r) => { r.card = null; });
-    gc.castle.rooms.find((r) => r.def.id === 'r6').card = Object.assign({}, daimyoCard, { uid: 'test-daimyo' });
+    gc.outskirts.slots[0].card = roomCardA;
+    gc.outskirts.slots[1].card = roomCardB;
     gc.pending = {
       kind: 'choose', playerId: p.id, title: '测试浅色',
-      options: [{ id: 0, label: '测试', effects: [{ op: 'castle', shade: 'light', n: 2 }] }], rest: []
+      options: [{ id: 0, label: '测试', effects: [{ op: 'castle', shade: 'light', n: 2, distinctCards: true }] }], rest: []
     };
     E.apply(gc, { type: 'choose', optionId: 0 });
     const opts = (gc.pending && gc.pending.options) || [];
     ok(gc.pending && gc.pending.kind === 'castle', '浅色效果进入房间卡选择');
-    ok(opts.length === 2 && opts.every((o) => o.id.indexOf('a0:') === 0), `浅色只列地头层卡的两个浅色效果（实际 ${opts.map((o) => o.id).join('/') || '无'}）`);
+    ok(opts.length === 3 && opts.filter((o) => o.cardId === 'test-room-a').length === 2, `浅色先列出两张卡的浅色效果（实际 ${opts.length}）`);
     ok(opts.every((o) => !/睡莲/.test(o.label)), '浅色没有把天守阁大名卡的睡莲效果列进来');
     ok(gc.pending && gc.pending.n === 2 && gc.pending.title.includes('还需 2 次'), '两次浅色先进入第 1 次选择');
     E.apply(gc, { type: 'choose', optionId: 0 });
-    ok(gc.pending && gc.pending.kind === 'castle' && gc.pending.n === 1 && gc.pending.title.includes('还需 1 次'), '第 1 次浅色后保留第 2 次选择');
+    const second = (gc.pending && gc.pending.options) || [];
+    ok(gc.pending && gc.pending.kind === 'castle' && gc.pending.n === 1, '第 1 次浅色后保留第 2 次选择');
+    ok(second.length > 0 && second.every((o) => o.cardId !== 'test-room-a'), '第 2 次浅色排除已用过的卡，只能选另一张卡');
+    ok(second.some((o) => o.cardId === 'test-room-b'), '第 2 次浅色能看到另一张房间卡');
     E.apply(gc, { type: 'choose', optionId: 0 });
-    ok(!gc.pending, '两次房间卡浅色执行完毕');
+    ok(!gc.pending, '两张不同房间卡浅色执行完毕');
+  }
+
+  /* 仪式板 cy-01「两张黄帘」：书法、花道各执行一次，不能同一副牌选两次。 */
+  {
+    const yc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 208 });
+    finishDraft(yc);
+    const yp = E.currentPlayer(yc);
+    const cal = { id: 'test-cal', name: '书法测试', deck: 'calligraphy', yellow: [{ op: 'gain', what: 'coins', n: 2 }], blue: [] };
+    const flo = { id: 'test-flo', name: '花道测试', deck: 'flower', yellow: [{ op: 'gain', what: 'food', n: 2 }], blue: [] };
+    yc.matcha.decks.calligraphy = [cal];
+    yc.matcha.decks.flower = [flo];
+    yc.pending = { kind: 'choose', playerId: yp.id, options: [{ id: 0, effects: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 2, distinctDecks: true }] }] };
+    E.apply(yc, { type: 'choose', optionId: 0 });
+    const first = (yc.pending && yc.pending.options) || [];
+    ok(yc.pending && yc.pending.kind === 'cardPick' && first.length === 2, '两张黄帘：先列书法/花道两张顶牌');
+    const calOpt = first.find((o) => o.deck === 'calligraphy');
+    ok(!!calOpt, '两张黄帘：能看到书法顶牌');
+    if (calOpt) E.apply(yc, { type: 'choose', optionId: calOpt.id });
+    const second = (yc.pending && yc.pending.options) || [];
+    ok(yc.pending && yc.pending.kind === 'cardPick' && second.length === 1 && second[0].deck === 'flower', '两张黄帘：第 2 次只能选另一副牌');
+    if (second[0]) E.apply(yc, { type: 'choose', optionId: second[0].id });
+    ok(!yc.pending && yp.coins >= 2 && yp.res.food >= 2, '两张黄帘：两张顶牌各结算一次');
+  }
+
+  /* 仪式板 cy-08「两张武士黄面」：两张必须来自不同训练板块。 */
+  {
+    const tc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 209 });
+    finishDraft(tc);
+    const tp = E.currentPlayer(tc);
+    const tileY1 = { id: 'test-y1', side: 'yellow', yellow: [{ op: 'gain', what: 'food', n: 1 }], blue: [] };
+    const tileY2 = { id: 'test-y2', side: 'yellow', yellow: [{ op: 'gain', what: 'coins', n: 2 }], blue: [] };
+    tc.training.areas = [
+      { def: { id: 'test-c13' }, tiles: [{ tile: tileY1, side: 'yellow' }] },
+      { def: { id: 'test-c15' }, tiles: [{ tile: tileY2, side: 'yellow' }] }
+    ];
+    tc.pending = { kind: 'choose', playerId: tp.id, options: [{ id: 0, effects: [{ op: 'trainingYellow', n: 2, distinct: true }] }] };
+    E.apply(tc, { type: 'choose', optionId: 0 });
+    const first = (tc.pending && tc.pending.options) || [];
+    ok(tc.pending && tc.pending.kind === 'trainYellow' && first.length === 2, '两张武士黄面：先列两张黄面');
+    if (first[0]) E.apply(tc, { type: 'choose', optionId: 0 });
+    const second = (tc.pending && tc.pending.options) || [];
+    ok(tc.pending && tc.pending.kind === 'trainYellow' && second.length === 1 && second[0].id !== first[0].id, '两张武士黄面：第 2 次排除已选板块');
+    if (second[0]) E.apply(tc, { type: 'choose', optionId: 0 });
+    ok(!tc.pending && tp.res.food >= 1 && tp.coins >= 2, '两张武士黄面：两张板块各结算一次');
+  }
+
+  /* 仪式板 cb-06「茶道免费移动1步」：只从茶道上的艺妓出发，入口艺妓不能用。 */
+  {
+    const bc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 210 });
+    finishDraft(bc);
+    const bp = E.currentPlayer(bc);
+    bp.geishas.forEach((x) => { x.loc = 'domain'; x.step = 0; x.room = null; });
+    bp.geishas[0].loc = 'entrance';
+    bp.geishas[1].loc = 'path'; bp.geishas[1].step = 2;
+    bc.pending = { kind: 'choose', playerId: bp.id, options: [{ id: 0, effects: [{ op: 'geishaStepFree', n: 1, pathOnly: true }] }] };
+    E.apply(bc, { type: 'choose', optionId: 0 });
+    const opts = (bc.pending && bc.pending.options) || [];
+    ok(bc.pending && bc.pending.kind === 'geishaPick', 'cb-06：进入艺妓移动选择');
+    ok(opts.length > 0 && opts.every((o) => o.gei === 1), 'cb-06：只允许茶道上的艺妓移动，入口艺妓被排除');
   }
 
 

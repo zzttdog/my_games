@@ -778,10 +778,12 @@ window.WCData = (function () {
       },
       teaHouse: {
         /* 实际图里茶屋三间是三条横向金色房间带，x 1014–1454px；
-           从上到下：room 0＝园丁，room 1＝武士，room 2＝家臣。 */
-        rooms: [ { x: 45, y: 34 }, { x: 45, y: 63 }, { x: 45, y: 91 } ],
-        /* 黄面仪式板压在各房间带右侧的竖框内（x≈1385px，中心 55%） */
-        ceremony: [ { x: 54, y: 26 }, { x: 54, y: 55 }, { x: 54, y: 83 } ]
+           从上到下：room 0＝园丁，room 1＝武士，room 2＝家臣。
+           2026-12-05：艺妓落点右移 5%（45 → 50）。 */
+        rooms: [ { x: 50, y: 34 }, { x: 50, y: 63 }, { x: 50, y: 91 } ],
+        /* 黄面仪式板压在各房间带右侧的竖框内（x≈1385px，中心 55%）
+           2026-12-05：左移 0.5%、上移 1% */
+        ceremony: [ { x: 53.5, y: 25 }, { x: 53.5, y: 54 }, { x: 53.5, y: 82 } ]
       },
       /* 书法＝紫色书卷垫，花道＝绿色纹样垫，牌堆落在垫子中央
          2026-11-29 按用户微调：书法上移 1%；花道左移 1% 且上移 1%。 */
@@ -791,13 +793,14 @@ window.WCData = (function () {
     /* 艺妓不占棋盘印刷格；5 枚放在个人板上方天空的空白带，按从左到右顺序离场。 */
     supplyGeisha: [ [52.0, 9.5], [57.2, 9.5], [62.4, 9.5], [67.6, 9.5], [72.8, 9.5] ],
     /* 艺妓在扩展版图上的 5 个位置，从左到右：池畔 → 入口 → 茶1 → 茶2 → 茶屋。
-       茶屋三人间按 room 索引纵向排开；池畔支路仅作移动步数，不再单独显示位置。 */
+       茶屋三人间按 room 索引纵向排开；池畔支路仅作移动步数，不再单独显示位置。
+       2026-12-05：茶屋可见落点右移 5%（45 → 50）；geishaSpot.house 同步到 50。 */
     geishaSpot: {
       pond: [17.4, 71.0],
       entrance: [23.1, 53.4],
       tea1: [29.0, 53.0],
       tea2: [35.5, 51.0],
-      house: [ [46.3, 38.4], [46.3, 66.4], [46.3, 93.5] ]
+      house: [ [50, 38.4], [50, 66.4], [50, 93.5] ]
     },
     /* 茶室 3 个房间对应的终局计分成员：0 园丁 / 1 武士 / 2 家臣 */
     roomTypes: ['gardener', 'warrior', 'courtier'],
@@ -828,14 +831,14 @@ window.WCData = (function () {
     /* 仪式板 20 张：黄面 10（茶屋 3 张）/ 蓝面 10（池畔 1 张 + 每位玩家 1 张 + 备用）。
        黄/蓝是两组独立板块，不按同号配对；效果按用户最新核对表。 */
     ceremonyYellow: [
-      { id: 'cy-01', name: '任选黄帘两次', fx: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 2 }] },
+      { id: 'cy-01', name: '两张黄帘（书法+花道）', fx: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 2, distinctDecks: true }] },
       { id: 'cy-02', name: '两次睡莲奖励', fx: [{ op: 'lily', n: 2 }] },
-      { id: 'cy-03', name: '两次房间卡浅色', fx: [{ op: 'castle', shade: 'light', n: 2 }] },
+      { id: 'cy-03', name: '两张不同房间卡浅色', fx: [{ op: 'castle', shade: 'light', n: 2, distinctCards: true }] },
       { id: 'cy-04', name: '四红扇', fx: [{ op: 'fan', kind: 'red', n: 4 }] },
       { id: 'cy-05', name: '两次水井奖励', fx: [{ op: 'well', n: 2 }] },
-      { id: 'cy-06', name: '两次园丁左侧奖励', fx: [{ op: 'gardenGain', n: 2 }] },
+      { id: 'cy-06', name: '两次不同园丁左侧奖励', fx: [{ op: 'gardenGain', n: 2 }] },
       { id: 'cy-07', name: '灯笼加一家纹', fx: [{ op: 'lantern' }, { op: 'gain', what: 'seals', n: 1 }] },
-      { id: 'cy-08', name: '两次武士黄面', fx: [{ op: 'trainingYellow', n: 2 }] },
+      { id: 'cy-08', name: '两张武士黄面', fx: [{ op: 'trainingYellow', n: 2, distinct: true }] },
       { id: 'cy-09', name: '四家纹', fx: [{ op: 'gain', what: 'seals', n: 4 }] },
       { id: 'cy-10', name: '七钱', fx: [{ op: 'gain', what: 'coins', n: 7 }] }
     ],
@@ -845,7 +848,7 @@ window.WCData = (function () {
       { id: 'cb-03', name: '家臣免费晋升', fx: [{ op: 'promote', levels: 1, free: true }] },
       { id: 'cb-04', name: '一钱加深色效果', fx: [{ op: 'gain', what: 'coins', n: 1 }, { op: 'castle', shade: 'dark', n: 1 }] },
       { id: 'cb-05', name: '房间卡任选行动', fx: [{ op: 'castle', shade: 'any', n: 1 }] },
-      { id: 'cb-06', name: '艺妓免费移动', fx: [{ op: 'geishaStepFree', n: 1 }] },
+      { id: 'cb-06', name: '茶道免费移动1步', fx: [{ op: 'geishaStepFree', n: 1, pathOnly: true }] },
       { id: 'cb-07', name: '一红扇加园丁行动', fx: [{ op: 'fan', kind: 'red', n: 1 }, { op: 'action', kind: 'gardener' }] },
       { id: 'cb-08', name: '任选资源加艺妓行动', fx: [{ op: 'gainAny', pool: ['iron', 'food', 'pearl'], n: 1 }, { op: 'geishaAction' }] },
       { id: 'cb-09', name: '一影响力加家臣行动', fx: [{ op: 'time', n: 1 }, { op: 'action', kind: 'retainer' }] },
