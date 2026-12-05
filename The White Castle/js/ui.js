@@ -721,7 +721,7 @@
     const canUndo = allCmds.some((c) => c.type === 'undo');
     const canRewind = !!(E.canUndoTurn && E.canUndoTurn(g));
     /* 弹窗标题也按「条件 + 效果」写，不写地点名 */
-    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', paySeal: '支付家纹：选择是否支付', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动', geishaMenu: '艺妓行动：入场 / 前进 / 结束', geishaPick: '艺妓行动：选择前进效果', pondAction: '池畔：睡莲奖励 / 仪式板', cardPick: '茶道牌：选择书法或花道', outskirtAction: '茶屋工位：上排＝书法蓝/花道黄；下排＝书法黄/花道蓝，顺序自选，不拿牌' }[pd.kind] || '选择';
+    const baseTitle = { draft: '开局选卡：选一对（资源卡入灯笼区，行动卡入领地）', gainAny: '选择资源', choose: '选择一项', paySeal: '支付家纹：选择是否支付', orderPick: '选择结算顺序（先结算哪一项效果）', retainer: '家臣行动：支付珍珠晋升 / 支付钱进城门', promoteRoom: '晋升：选择浅色效果', gardener: '园丁行动：支付食物，获得奖励', samurai: '武士行动：支付铁，获得奖励', domainPick: '领地行动：选择一色，获得奖励', castle: '城堡行动', outskirtGain: '城郊窗帘：选择一色', trainYellow: '训练场黄面奖励', trainBlue: '训练场蓝面行动', gardenGain: '庭院奖励', wallPick: '墙外：选 1 个行动', geishaMenu: '艺妓行动：入场 / 前进 / 结束', geishaPick: '艺妓行动：选择前进效果', pondAction: '池畔：睡莲奖励 / 仪式板', lilyPick: '睡莲奖励：选择板块', cardPick: '茶道牌：选择书法或花道', outskirtAction: '茶屋工位：上排＝书法蓝/花道黄；下排＝书法黄/花道蓝，顺序自选，不拿牌' }[pd.kind] || '选择';
     /* 任选 N 资源会连着弹 N 次；把「还需几个」写进标题，避免看起来像同一张卡没反应。 */
     const title = pd.title || (pd.kind === 'gainAny'
       ? `${pd.draft ? '开局选卡：' : ''}选择资源${pd.n > 1 ? `（还需 ${pd.n} 个）` : '（还需 1 个）'}`

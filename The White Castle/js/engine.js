@@ -311,7 +311,7 @@ window.WCEngine = (function () {
         return false;
       case 'geishaAction': return startGeishaAction(g, p, { rest: [] });
       case 'geishaStepFree': return startGeishaMove(g, p, { steps: e.n || 1, free: true, pathOnly: !!e.pathOnly, rest: [] });
-      case 'lily': return gainLily(g, p, e.n || 3);
+      case 'lily': return startLily(g, p, e, ctx);
       case 'well': {
         const fx = [];
         for (let i = 0; i < (e.n || 1); i++) fx.push(...wellBenefitFx(g, 1));
@@ -968,14 +968,32 @@ window.WCEngine = (function () {
   function startMatchaCurtain(g, p, e, ctx) {
     return startCardPick(g, p, { curtain: e.curtain || 'yellow', take: false, free: !!e.free, n: e.n || 1, rest: [], ctx, distinctDecks: !!e.distinctDecks, usedDecks: e.usedDecks || [] });
   }
-  function gainLily(g, p, n) {
-    const eff = [];
-    for (let i = 0; i < n; i++) {
-      const tile = g.matcha.lily[i % g.matcha.lily.length];
-      if (tile) eff.push(...(tile.fx || []));
+  /* 睡莲奖励：池中 3 张睡莲板，奖励面朝上。
+     n=1/2 时由玩家从剩余板块中选择；n>=剩余数量时才按剩余全部结算。
+     以前这里直接取 g.matcha.lily 的前 n 张，等于固定拿第一/前两张，
+     与「任选睡莲板块奖励」不符。 */
+  function startLily(g, p, e, ctx) {
+    const n = e.n || 3;
+    const pool = g.matcha.lily || [];
+    const used = e.used || [];
+    const remaining = pool.map((tile, idx) => ({ tile, idx })).filter((x) => !used.includes(x.idx));
+    if (!remaining.length) return false;
+    if (n >= remaining.length) {
+      const eff = [];
+      for (const x of remaining) eff.push(...(x.tile.fx || []));
+      return !applyEffects(g, p, eff, ctx);
     }
-    /* applyEffects 返回 true=整条结算完；false=中途挂起，要向上传递 true。 */
-    return applyEffects(g, p, eff, null) ? false : true;
+    const opts = remaining.map((x) => ({
+      id: x.idx,
+      tileId: x.tile.id,
+      label: `睡莲奖励「${x.tile.name}」：${describeEffects(x.tile.fx) || '无奖励'}`,
+      effects: x.tile.fx || []
+    }));
+    g.pending = {
+      kind: 'lilyPick', playerId: p.id, n, options: opts, used,
+      title: `选择睡莲板块奖励（还需 ${n} 个）`, ctx: ctx || null
+    };
+    return true;
   }
 
 
@@ -1906,6 +1924,12 @@ window.WCEngine = (function () {
         const used = (pd.used || []).concat([opt.id]);
         const more = pd.n - 1 > 0 ? [{ op: 'trainingYellow', n: pd.n - 1, distinct: pd.distinct, used }] : [];
         runEffects(g, p, opt.effects.concat(more), ctx, rest);
+        break;
+      }
+      case 'lilyPick': {
+        const used = (pd.used || []).concat([opt.id]);
+        const more = pd.n - 1 > 0 ? [{ op: 'lily', n: pd.n - 1, used }] : [];
+        runEffects(g, p, (opt.effects || []).concat(more), ctx, rest);
         break;
       }
       case 'trainBlue': runEffects(g, p, opt.effects, ctx, rest); break;

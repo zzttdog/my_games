@@ -1157,6 +1157,33 @@ section('茶道扩展 · 基础接入');
     ok(!tc.pending && tp.res.food >= 1 && tp.coins >= 2, '两张武士黄面：两张板块各结算一次');
   }
 
+  /* 仪式板 cy-02「两个睡莲板块奖励」：从池中 3 张奖励面朝上的睡莲板里选 2 张，
+     不能按固定顺序拿前两张。 */
+  {
+    const lc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 211 });
+    finishDraft(lc);
+    const lilyP = E.currentPlayer(lc);
+    lc.matcha.lily = [
+      { id: 'test-lily-a', name: '测试睡莲A', fx: [{ op: 'gain', what: 'coins', n: 2 }] },
+      { id: 'test-lily-b', name: '测试睡莲B', fx: [{ op: 'gain', what: 'food', n: 3 }] },
+      { id: 'test-lily-c', name: '测试睡莲C', fx: [{ op: 'gain', what: 'seals', n: 1 }] }
+    ];
+    const before = { coins: lilyP.coins, food: lilyP.res.food, seals: lilyP.res.seals };
+    lc.pending = { kind: 'choose', playerId: lilyP.id, options: [{ id: 0, effects: [{ op: 'lily', n: 2 }] }] };
+    E.apply(lc, { type: 'choose', optionId: 0 });
+    const first = (lc.pending && lc.pending.options) || [];
+    ok(lc.pending && lc.pending.kind === 'lilyPick' && first.length === 3, 'cy-02：先列出 3 张睡莲板块');
+    ok(/还需 2 个/.test((lc.pending && lc.pending.title) || ''), 'cy-02：提示还需选择 2 个');
+    if (first[1]) E.apply(lc, { type: 'choose', optionId: 1 });
+    const second = (lc.pending && lc.pending.options) || [];
+    ok(lc.pending && lc.pending.n === 1 && second.length === 2 && second.every((o) => o.tileId !== 'test-lily-b'), 'cy-02：第 2 次排除已选睡莲板块');
+    if (second[0]) E.apply(lc, { type: 'choose', optionId: 0 });
+    ok(!lc.pending, 'cy-02：两个睡莲板块奖励结算完毕');
+    ok(lilyP.coins === before.coins + 2, 'cy-02：选中的两钱板块生效');
+    ok(lilyP.res.food === before.food + 3, 'cy-02：选中的三食物板块生效');
+    ok(lilyP.res.seals === before.seals, 'cy-02：未选中的家纹板块不生效');
+  }
+
   /* 仪式板 cb-06「茶道免费移动1步」：只从茶道上的艺妓出发，入口艺妓不能用。 */
   {
     const bc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 210 });
@@ -1242,12 +1269,20 @@ section('茶道扩展 · 基础接入');
   fieldA[0].card = defA('g13');
   fieldA[1].card = defA('g14');
   if (fieldA[2]) fieldA[2].card = defA('g15');
+  gg.matcha.lily = [
+    { id: 'test-garden-lily-1', name: '测试睡莲1', fx: [{ op: 'gain', what: 'coins', n: 1 }] },
+    { id: 'test-garden-lily-2', name: '测试睡莲2', fx: [{ op: 'gain', what: 'coins', n: 1 }] },
+    { id: 'test-garden-lily-3', name: '测试睡莲3', fx: [{ op: 'gain', what: 'coins', n: 1 }] }
+  ];
   gg.pending = { kind: 'choose', playerId: gp.id, options: [{ id: 0, effects: [{ op: 'gardenGain', n: 2 }] }] };
   E.apply(gg, { type: 'choose', optionId: 0 });
   const gFirst = E.legalCommands(gg).find((c) => c.type === 'choose' && /睡莲奖励/.test(c.label));
   ok(!!gFirst, '两次园丁奖励：从场上园丁卡左组任选');
   if (gFirst) {
     E.apply(gg, gFirst);
+    if (gg.pending && gg.pending.kind === 'lilyPick') {
+      E.apply(gg, { type: 'choose', optionId: 0 });
+    }
     for (let i = 0; i < 4 && gg.pending && gg.pending.kind === 'gainAny'; i++) {
       const rc = E.legalCommands(gg).find((c) => c.type === 'choose');
       if (!rc) break;
