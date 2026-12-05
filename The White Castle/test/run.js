@@ -1157,31 +1157,27 @@ section('茶道扩展 · 基础接入');
     ok(!tc.pending && tp.res.food >= 1 && tp.coins >= 2, '两张武士黄面：两张板块各结算一次');
   }
 
-  /* 仪式板 cy-02「两个睡莲板块奖励」：从池中 3 张奖励面朝上的睡莲板里选 2 张，
-     不能按固定顺序拿前两张。 */
+  /* 仪式板 cy-02「三个睡莲板块奖励×2」：3 张睡莲板块全部结算为一轮，共 2 轮。 */
   {
     const lc = E.newGame({ playerCount: 2, expansion: 'matcha', seed: 211 });
     finishDraft(lc);
     const lilyP = E.currentPlayer(lc);
+    const cy02 = D.MATCHA.ceremonyYellow.find((c) => c.id === 'cy-02');
+    ok(cy02 && cy02.fx[0] && cy02.fx[0].op === 'lilyAll' && cy02.fx[0].times === 2, 'cy-02：数据为 3 个睡莲板块×2');
+    ok(cy02.name === '三个睡莲板块奖励×2', 'cy-02：名称');
+    ok(E.describeEffects(cy02.fx) === '3个睡莲板块×2次', 'cy-02：效果文案');
     lc.matcha.lily = [
       { id: 'test-lily-a', name: '测试睡莲A', fx: [{ op: 'gain', what: 'coins', n: 2 }] },
       { id: 'test-lily-b', name: '测试睡莲B', fx: [{ op: 'gain', what: 'food', n: 3 }] },
       { id: 'test-lily-c', name: '测试睡莲C', fx: [{ op: 'gain', what: 'seals', n: 1 }] }
     ];
-    const before = { coins: lilyP.coins, food: lilyP.res.food, seals: lilyP.res.seals };
-    lc.pending = { kind: 'choose', playerId: lilyP.id, options: [{ id: 0, effects: [{ op: 'lily', n: 2 }] }] };
+    const before = { coins: lilyP.coins, food: lilyP.res.food, seals: lilyP.seals };
+    lc.pending = { kind: 'choose', playerId: lilyP.id, options: [{ id: 0, effects: (cy02 && cy02.fx) || [] }] };
     E.apply(lc, { type: 'choose', optionId: 0 });
-    const first = (lc.pending && lc.pending.options) || [];
-    ok(lc.pending && lc.pending.kind === 'lilyPick' && first.length === 3, 'cy-02：先列出 3 张睡莲板块');
-    ok(/还需 2 个/.test((lc.pending && lc.pending.title) || ''), 'cy-02：提示还需选择 2 个');
-    if (first[1]) E.apply(lc, { type: 'choose', optionId: 1 });
-    const second = (lc.pending && lc.pending.options) || [];
-    ok(lc.pending && lc.pending.n === 1 && second.length === 2 && second.every((o) => o.tileId !== 'test-lily-b'), 'cy-02：第 2 次排除已选睡莲板块');
-    if (second[0]) E.apply(lc, { type: 'choose', optionId: 0 });
-    ok(!lc.pending, 'cy-02：两个睡莲板块奖励结算完毕');
-    ok(lilyP.coins === before.coins + 2, 'cy-02：选中的两钱板块生效');
-    ok(lilyP.res.food === before.food + 3, 'cy-02：选中的三食物板块生效');
-    ok(lilyP.res.seals === before.seals, 'cy-02：未选中的家纹板块不生效');
+    ok(!lc.pending, 'cy-02：全部睡莲板块连续结算两轮，无选择弹窗');
+    ok(lilyP.coins === before.coins + 4, 'cy-02：两钱板块结算 2 次');
+    ok(lilyP.res.food === before.food + 6, 'cy-02：三食物板块结算 2 次');
+    ok(lilyP.seals === before.seals + 2, 'cy-02：一家纹板块结算 2 次');
   }
 
   /* 仪式板 cb-06「茶道免费移动1步」：只从茶道上的艺妓出发，入口艺妓不能用。 */

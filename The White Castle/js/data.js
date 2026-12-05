@@ -832,7 +832,7 @@ window.WCData = (function () {
        黄/蓝是两组独立板块，不按同号配对；效果按用户最新核对表。 */
     ceremonyYellow: [
       { id: 'cy-01', name: '两张黄帘（书法+花道）', fx: [{ op: 'outskirtCurtain', curtain: 'yellow', n: 2, distinctDecks: true }] },
-      { id: 'cy-02', name: '两个睡莲板块奖励', fx: [{ op: 'lily', n: 2 }] },
+      { id: 'cy-02', name: '三个睡莲板块奖励×2', fx: [{ op: 'lilyAll', times: 2 }] },
       { id: 'cy-03', name: '两张不同房间卡浅色', fx: [{ op: 'castle', shade: 'light', n: 2, distinctCards: true }] },
       { id: 'cy-04', name: '四红扇', fx: [{ op: 'fan', kind: 'red', n: 4 }] },
       { id: 'cy-05', name: '两次水井奖励', fx: [{ op: 'well', n: 2 }] },

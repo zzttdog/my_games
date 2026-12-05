@@ -311,6 +311,16 @@ window.WCEngine = (function () {
         return false;
       case 'geishaAction': return startGeishaAction(g, p, { rest: [] });
       case 'geishaStepFree': return startGeishaMove(g, p, { steps: e.n || 1, free: true, pathOnly: !!e.pathOnly, rest: [] });
+      case 'lilyAll': {
+        /* cy-02：3 张睡莲板块全部执行，再重复 times 轮。 */
+        const times = Math.max(1, e.times || 1);
+        pushLog(g, `${p.name} 执行3个睡莲板块奖励×${times}`, 'act');
+        const fx = [];
+        for (let t = 0; t < times; t++) {
+          for (const tile of ((g.matcha && g.matcha.lily) || [])) fx.push(...(tile.fx || []));
+        }
+        return !applyEffects(g, p, fx, ctx);
+      }
       case 'lily': return startLily(g, p, e, ctx);
       case 'well': {
         const fx = [];
@@ -971,7 +981,8 @@ window.WCEngine = (function () {
   /* 睡莲奖励：池中 3 张睡莲板，奖励面朝上。
      n=1/2 时由玩家从剩余板块中选择；n>=剩余数量时才按剩余全部结算。
      以前这里直接取 g.matcha.lily 的前 n 张，等于固定拿第一/前两张，
-     与「任选睡莲板块奖励」不符。 */
+     与「任选睡莲板块奖励」不符。
+     cy-02「3 个板块执行 2 次」是整组重复，走 applyOne 的 lilyAll，不在这里选择。 */
   function startLily(g, p, e, ctx) {
     const n = e.n || 3;
     const pool = g.matcha.lily || [];
@@ -2330,6 +2341,7 @@ window.WCEngine = (function () {
         case 'geishaAction': return '艺妓行动';
         case 'geishaStepFree': return `艺妓免费前进${e.n}步`;
         case 'geishaAgain': return '继续艺妓行动';
+        case 'lilyAll': return `3个睡莲板块×${e.times || 1}次`;
         case 'lily': return `睡莲奖励×${e.n}`;
         case 'well': return `水井行动×${e.n}`;
         case 'outskirtCurtain': return `${e.curtain === 'blue' ? '蓝' : '黄'}帘行动`;
